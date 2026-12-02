@@ -21,6 +21,7 @@ rm -f "$pid_file"
 # Test `--pgrep` with `--time-limit-ms` (no match)
 test_phpspy_opts=(--pgrep "--full hope_this_does_not_exist_lol" --threads 2 --time-limit-ms=1000)
 declare -A test_expected
+declare -A test_not_expected
 test_expected[nothing]='^$'
 test_not_expected[no_sleep]='sleep'
 test_use_timeout_s=2
