@@ -28,9 +28,9 @@
 #   ...
 #
 # Example Output:
-#   <main>;ccc;bbb;aaa 1
-#   <main>;aaa 1
-#   <main>;bbb;aaa;sleep 1
+#   <main>:/home/mlauter/profiling/sample.php;ccc;bbb;aaa;sleep 1
+#   <main>:/home/mlauter/profiling/sample.php;aaa;sleep 1
+#   <main>:/home/mlauter/profiling/sample.php;bbb;aaa;sleep 1
 #
 # To make a flamegraph:
 # ./stackcollapse-phpspy.pl infile | ./vendor/flamegraph.pl > svg.out
@@ -55,6 +55,15 @@ GetOptions(
     'help|h' => \$help
 ) or usage();
 usage() if $help;
+
+sub distinguish_main {
+    my ($func, $path_line) = @_;
+    return $func unless $func =~ /<main>$/;
+    my ($path) = ($path_line // '') =~ /^(.+):-?\d+$/;
+    return $func if !defined $path;
+    $path =~ s/[;\s]/_/g;
+    return "$func:$path";
+}
 
 # internals
 my %stacks;
@@ -96,10 +105,14 @@ while (defined(my $line = <>)) {
     }
 
     # split line
-    my ($depth, $func) = (split ' ', $line)[0,1];
+    my ($depth, $func, $path_line) = split ' ', $line, 3;
 
     # we only care about stack frames from here on
     next if $depth eq '#';
+
+    # distinguish <main> frames by including script path
+    # e.g., `<main>` to `<main>:/xyz.php`
+    $func = distinguish_main($func, $path_line);
 
     # strip chars that break xml
     $func = decode("utf-8", $func);
