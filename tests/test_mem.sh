@@ -3,6 +3,7 @@
 # shellcheck source=/dev/null
 source "$TEST_SH"
 
+# Test `--memory-usage`
 if { $PHPSPY -v | grep -q USE_ZEND=y; }; then
     test_skip='alloc_globals not available in USE_ZEND=y build'
 elif { objdump -tT "$(command -v "${PHP[0]}")" | grep -q alloc_globals; }; then

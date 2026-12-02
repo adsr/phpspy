@@ -3,6 +3,7 @@
 # shellcheck source=/dev/null
 source "$TEST_SH"
 
+# Test `--time-limit-ms`
 "${PHP[@]}" -r 'sleep(4);' &
 php_pid=$!
 test_phpspy_opts=(--limit=0 --time-limit-ms=1000 --pid="$php_pid")

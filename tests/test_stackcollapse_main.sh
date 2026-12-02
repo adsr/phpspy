@@ -6,6 +6,7 @@ source "$TEST_SH"
 repo=$(dirname "$(dirname "$TEST_SH")")
 collapse="$repo/stackcollapse-phpspy.pl"
 
+# Test stackcollapse (raw traces)
 read -r -d '' canned_in <<'EOD'
 0 sleep <internal>:-1
 1 A::<main> /a/inc.php:1
@@ -26,6 +27,7 @@ _canned() {
 test_fn=_canned
 test_invoke
 
+# Test stackcollapse (phpspy output)
 tmp_dir=$(mktemp -d)
 _exit() { rm -rf "$tmp_dir"; }
 trap _exit EXIT

@@ -3,6 +3,7 @@
 # shellcheck source=/dev/null
 source "$TEST_SH"
 
+# Test `--varpeek` with line number range
 read -r -d '' php_src <<'EOD'
 <?php
 function f() {

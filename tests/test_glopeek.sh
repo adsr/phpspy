@@ -3,6 +3,7 @@
 # shellcheck source=/dev/null
 source "$TEST_SH"
 
+# Test `--peek-global` (globals)
 read -r -d '' php_src <<'EOD'
 <?php
 $GLOBALS['my_global'] = 'test_global';
@@ -25,14 +26,16 @@ test_expected[glopeek_server_mod]="^# glopeek server.SCRIPT_NAME = not_real.php"
 test_invoke
 rm -f "$php_file"
 
-export Ez=1 # These keys collide
+# Test `--peek-global` (server)
+export Ez=1 # Hash keys "Ez" and "FY" collide
 export FY=2
 test_phpspy_opts=(--limit=0 --peek-global "server.Ez" --peek-global "server.FY" -- "${PHP[@]}" -r "sleep(1);")
 declare -A test_expected
-test_expected[glopeek1       ]="^# glopeek server.Ez = 1"
-test_expected[glopeek2       ]="^# glopeek server.FY = 2"
+test_expected[glopeek1]="^# glopeek server.Ez = 1"
+test_expected[glopeek2]="^# glopeek server.FY = 2"
 test_invoke
 
+# Test `--peek-global` (globals)
 read -r -d '' php_src <<'EOD'
 $GLOBALS['g'] = str_repeat('x', 1000);
 sleep(1);

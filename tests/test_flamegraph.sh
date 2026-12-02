@@ -9,6 +9,7 @@ repo=$(dirname "$(dirname "$TEST_SH")")
 _exit() { test -z "${flame_tmp:-}" || rm -f "$flame_tmp"; }
 trap _exit EXIT
 
+# Test end-to-end flamegraph generation
 _flame() {
     flame_tmp=$(mktemp)
 
@@ -43,9 +44,9 @@ _flame() {
         | "$repo/stackcollapse-phpspy.pl" \
         > "$flame_tmp"
     test_assert 'flamegraph_trunc_no_long_fname' 0 "$(grep -Fcwe "$fname" <"$flame_tmp")"
-    test_assert 'flamegraph_trunc_no_g' 0 "$(grep -Fcwe 'g' <"$flame_tmp")"
-    test_assert 'flamegraph_trunc_no_main' 0 "$(grep -Fcwe '<main>' <"$flame_tmp")"
-    test_assert 'flamegraph_trunc_yes_sleep' 0 "$(grep -Fqwe 'sleep' <"$flame_tmp"; echo $?)"
+    test_assert 'flamegraph_trunc_no_g'          0 "$(grep -Fcwe 'g' <"$flame_tmp")"
+    test_assert 'flamegraph_trunc_no_main'       0 "$(grep -Fcwe '<main>' <"$flame_tmp")"
+    test_assert 'flamegraph_trunc_yes_sleep'     0 "$(grep -Fqwe 'sleep' <"$flame_tmp"; echo $?)"
 }
 test_fn=_flame
 test_invoke

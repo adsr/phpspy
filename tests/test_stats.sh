@@ -6,6 +6,7 @@ source "$TEST_SH"
 
 _phpspy_err() { "$PHPSPY" -O/dev/null -E/dev/null -o /dev/null "$@" 2>&1 >/dev/null; }
 
+# Test `--stats` (basic)
 _basic() {
     local err
     err=$(_phpspy_err --stats --limit=1 \
@@ -21,6 +22,7 @@ _basic() {
 test_fn=_basic
 test_invoke
 
+# Test `--stats` (with `--quiet`)
 _quiet() {
     local err
     err=$(_phpspy_err --stats --quiet --limit=1 \
@@ -30,6 +32,7 @@ _quiet() {
 test_fn=_quiet
 test_invoke
 
+# Test `--stats` (bad trace)
 _err_trace() {
     local err
     err=$(_phpspy_err --stats --time-limit-ms=1000 --rate-hz=5 \
