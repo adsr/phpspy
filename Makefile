@@ -53,6 +53,10 @@ test: phpspy $(phpspy_tests)
 install: phpspy
 	install -D -v -m 755 phpspy $(DESTDIR)$(prefix)/bin/phpspy
 
+setcap: phpspy
+	if test -t 0; then sudo    setcap cap_sys_ptrace=eip ./phpspy; \
+	else               sudo -n setcap cap_sys_ptrace=eip ./phpspy; fi
+
 clean:
 	rm -f phpspy test.err
 

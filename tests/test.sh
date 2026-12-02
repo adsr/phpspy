@@ -36,10 +36,8 @@ test_invoke() {
         ptrace_scope=$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)
         if [ "$ptrace_scope" = "0" ]; then
             :
-        elif getcap "$PHPSPY" 2>/dev/null | grep -q cap_sys_ptrace; then
+        elif test_bin_has_ptrace "$PHPSPY"; then
             :
-        elif sudo -n true &>/dev/null; then
-            cmd_prefix+=(sudo -n)
         else
             test_skip='need ptrace'
         fi
@@ -78,6 +76,15 @@ test_invoke() {
     fi
 
     unset test_phpspy_opts test_expected test_not_expected test_need_ptrace test_use_timeout_s test_skip test_non_zero_ok test_fn
+}
+
+test_bin_has_ptrace() {
+    for g in getcap /sbin/getcap /usr/sbin/getcap; do
+        if "$g" "$1" 2>/dev/null | grep -Fq cap_sys_ptrace; then
+            return 0
+        fi
+    done
+    return 1
 }
 
 test_init

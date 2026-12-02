@@ -51,6 +51,17 @@ All with no changes to your application and minimal overhead.
     $ # or
     $ USE_ZEND=1 make ...    # Use Zend structs (requires PHP development headers)
 
+### Tests
+
+    $ make test
+
+Depending on your system configuration, you may see `SKIP need ptrace` for
+pgrep-mode tests. If you have `setcap(8)` on your system, you can grant the
+binary `cap_sys_ptrace` first. It invokes sudo to do so, so you may see an
+auth prompt.
+
+    $ make setcap test
+
 ### Usage
     $ ./phpspy -h
     Usage:

@@ -29,7 +29,7 @@ jobs:
         run: make
 
       - name: grant ptrace cap
-        run: sudo -n setcap cap_sys_ptrace=eip ./phpspy
+        run: make setcap
 
       - name: test
         run: make shellcheck test
