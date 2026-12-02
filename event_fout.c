@@ -395,7 +395,7 @@ static int event_handler_fout_open(int *fd) {
     char *apath = NULL;
 
     rv = PHPSPY_OK;
-    flags = O_WRONLY | O_CREAT | O_TRUNC;
+    flags = O_WRONLY | O_CREAT;
     mode = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH;
 
     pthread_mutex_lock(&event_handler_fout_mutex);
@@ -407,14 +407,14 @@ static int event_handler_fout_open(int *fd) {
             rv = PHPSPY_ERR;
             goto event_handler_fout_open_end;
         }
-        tfd = open(apath, flags, mode);
+        tfd = open(apath, flags | O_APPEND, mode);
         errno_saved = errno;
         free(apath);
     } else {
         if (strcmp(opt_path_output, "-") == 0) {
             tfd = dup(STDOUT_FILENO);
         } else if (event_handler_fout_shared_fd < 0) {
-            tfd = open(opt_path_output, flags, mode);
+            tfd = open(opt_path_output, flags | O_TRUNC, mode);
             event_handler_fout_shared_fd = tfd;
         } else {
             tfd = dup(event_handler_fout_shared_fd);
