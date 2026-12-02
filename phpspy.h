@@ -41,7 +41,7 @@
 #include <utarray.h>
 
 #define try(__rv, __call)       do { if (((__rv) = (__call)) != 0) return (__rv); } while(0)
-#define try_break(__rv, __call) do { if (((__rv) = (__call)) != 0) break;         } while(0)
+#define try_break(__rv, __call) if (((__rv) = (__call)) != 0) break
 
 #define STR1(s) #s
 #define STR2(s) STR1(s)
@@ -102,6 +102,7 @@ enum {
     PHPSPY_LONGOPT_EVENT_HANDLER_OPTS,
     PHPSPY_LONGOPT_STATS,
     PHPSPY_LONGOPT_STATS_WARN_NO_TRACE_S,
+    PHPSPY_LONGOPT_PEEK_BUF_SIZE,
 };
 
 typedef struct varpeek_var_s {
@@ -192,8 +193,8 @@ typedef struct trace_context_s {
     void *event_udata;
     int (*event_handler)(struct trace_context_s *context, int event_type);
     const char *event_handler_opts;
-    char buf[PHPSPY_STR_SIZE];
-    size_t buf_len;
+    char *peek_buf;
+    size_t peek_buf_size;
     UT_array *stack_ptrs;
 } trace_context;
 

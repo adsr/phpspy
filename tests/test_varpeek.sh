@@ -56,3 +56,23 @@ test_expected[varpeek_hyphen_a_1            ]="^# varpeek a@$php_file:\d+ = 1$"
 test_not_expected[varpeek_hyphen_a_no_0_or_2]="^# varpeek a@$php_file:\d+ = [02]$"
 test_invoke
 rm -f "$php_file"
+
+read -r -d '' php_src <<'EOD'
+<?php
+function f() {
+    $a = str_repeat('x', 1000);
+    sleep(1);
+}
+f();
+EOD
+php_file=$(mktemp)
+echo "$php_src" >"$php_file"
+test_phpspy_opts=(--limit=0 --peek-var "a@$php_file:4" -- "${PHP[@]}" "$php_file")
+declare -A test_expected
+test_expected[varpeek_long]="^# varpeek a@$php_file:4 = x{1000}$"
+test_invoke
+test_phpspy_opts=(--limit=0 --peek-buf-size=8 --peek-var "a@$php_file:4" -- "${PHP[@]}" "$php_file")
+declare -A test_expected
+test_expected[varpeek_buf_size]="^# varpeek a@$php_file:4 = x{7}$"
+test_invoke
+rm -f "$php_file"

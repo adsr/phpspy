@@ -32,3 +32,16 @@ declare -A test_expected
 test_expected[glopeek1       ]="^# glopeek server.Ez = 1"
 test_expected[glopeek2       ]="^# glopeek server.FY = 2"
 test_invoke
+
+read -r -d '' php_src <<'EOD'
+$GLOBALS['g'] = str_repeat('x', 1000);
+sleep(1);
+EOD
+test_phpspy_opts=(--limit=0 --peek-global "globals.g" -- "${PHP[@]}" -r "$php_src")
+declare -A test_expected
+test_expected[glopeek_long]="^# glopeek globals.g = x{1000}$"
+test_invoke
+test_phpspy_opts=(--limit=0 --peek-buf-size=8 --peek-global "globals.g" -- "${PHP[@]}" -r "$php_src")
+declare -A test_expected
+test_expected[glopeek_buf_size]="^# glopeek globals.g = x{7}$"
+test_invoke
