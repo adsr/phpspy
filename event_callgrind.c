@@ -14,15 +14,15 @@ typedef struct {
     uint64_t inclusive;
     uint64_t count;
     UT_hash_handle hh;
-} callgrind_callee_t;
+} callgrind_callee;
 
 typedef struct {
     char loc_str[PHPSPY_STR_SIZE];
     trace_loc loc;
     uint64_t exclusive;
-    callgrind_callee_t *callees;
+    callgrind_callee *callees;
     UT_hash_handle hh;
-} callgrind_caller_t;
+} callgrind_caller;
 
 typedef struct {
     trace_loc self[MAX_STACK_DEPTH];
@@ -32,17 +32,17 @@ typedef struct {
     int self_len;
     int prev_len;
     FILE *fout;
-    callgrind_caller_t *callers;
-} callgrind_udata_t;
+    callgrind_caller *callers;
+} callgrind_udata;
 
 static int callgrind_open(FILE **fout);
 static void callgrind_sprint_loc(char *str, trace_loc *loc);
-static void callgrind_ingest_frame(callgrind_udata_t *udata, struct trace_context_s *context);
-static void callgrind_digest_stack(callgrind_udata_t *udata);
-static void callgrind_dump(callgrind_udata_t *udata);
-static void callgrind_free(callgrind_udata_t *udata);
-static int callgrind_sort_callers(callgrind_caller_t *a, callgrind_caller_t *b);
-static int callgrind_sort_callees(callgrind_callee_t *a, callgrind_callee_t *b);
+static void callgrind_ingest_frame(callgrind_udata *udata, struct trace_context_s *context);
+static void callgrind_digest_stack(callgrind_udata *udata);
+static void callgrind_dump(callgrind_udata *udata);
+static void callgrind_free(callgrind_udata *udata);
+static int callgrind_sort_callers(callgrind_caller *a, callgrind_caller *b);
+static int callgrind_sort_callees(callgrind_callee *a, callgrind_callee *b);
 
 /*
  *  prev: (nil)
@@ -82,15 +82,15 @@ static int callgrind_sort_callees(callgrind_callee_t *a, callgrind_callee_t *b);
  */
 
 int event_handler_callgrind(struct trace_context_s *context, int event_type) {
-    callgrind_udata_t *udata;
+    callgrind_udata *udata;
 
-    udata = (callgrind_udata_t*)context->event_udata;
+    udata = (callgrind_udata*)context->event_udata;
     if (!udata && event_type != PHPSPY_TRACE_EVENT_INIT) {
         return 1;
     }
     switch (event_type) {
         case PHPSPY_TRACE_EVENT_INIT:
-            udata = calloc(1, sizeof(callgrind_udata_t));
+            udata = calloc(1, sizeof(callgrind_udata));
             if (callgrind_open(&udata->fout) != 0) {
                 free(udata);
                 return 1;
@@ -119,7 +119,7 @@ int event_handler_callgrind(struct trace_context_s *context, int event_type) {
     return 0;
 }
 
-static void callgrind_ingest_frame(callgrind_udata_t *udata, struct trace_context_s *context) {
+static void callgrind_ingest_frame(callgrind_udata *udata, struct trace_context_s *context) {
     if (udata->self_len >= MAX_STACK_DEPTH) {
         log_error("callgrind_ingest_frame: Exceeded max stack depth (%d); truncating\n", MAX_STACK_DEPTH);
         return;
@@ -144,9 +144,9 @@ static void callgrind_sprint_loc(char *str, trace_loc *loc) {
     }
 }
 
-static void callgrind_digest_stack(callgrind_udata_t *udata) {
-    callgrind_caller_t *caller, *prev_caller;
-    callgrind_callee_t *callee;
+static void callgrind_digest_stack(callgrind_udata *udata) {
+    callgrind_caller *caller, *prev_caller;
+    callgrind_callee *callee;
     int i;
 
     prev_caller = NULL;
@@ -156,7 +156,7 @@ static void callgrind_digest_stack(callgrind_udata_t *udata) {
         /* Find or add caller */
         HASH_FIND_STR(udata->callers, udata->self_str[i], caller);
         if (!caller) {
-            caller = calloc(1, sizeof(callgrind_caller_t));
+            caller = calloc(1, sizeof(callgrind_caller));
             strcpy(caller->loc_str, udata->self_str[i]);
             memcpy(&caller->loc, &udata->self[i], sizeof(trace_loc));
             HASH_ADD_STR(udata->callers, loc_str, caller);
@@ -171,7 +171,7 @@ static void callgrind_digest_stack(callgrind_udata_t *udata) {
             /* Find or add callee in previous caller */
             HASH_FIND_STR(prev_caller->callees, udata->self_str[i], callee);
             if (!callee) {
-                callee = calloc(1, sizeof(callgrind_callee_t));
+                callee = calloc(1, sizeof(callgrind_callee));
                 strcpy(callee->loc_str, udata->self_str[i]);
                 memcpy(&callee->loc, &udata->self[i], sizeof(trace_loc));
                 HASH_ADD_STR(prev_caller->callees, loc_str, callee);
@@ -192,9 +192,9 @@ static void callgrind_digest_stack(callgrind_udata_t *udata) {
     }
 }
 
-static void callgrind_dump(callgrind_udata_t *udata) {
-    callgrind_caller_t *caller, *caller_tmp;
-    callgrind_callee_t *callee, *callee_tmp;
+static void callgrind_dump(callgrind_udata *udata) {
+    callgrind_caller *caller, *caller_tmp;
+    callgrind_callee *callee, *callee_tmp;
 
     fprintf(udata->fout, "# callgrind format\n");
     fprintf(udata->fout, "version: 1\n");
@@ -219,9 +219,9 @@ static void callgrind_dump(callgrind_udata_t *udata) {
     }
 }
 
-static void callgrind_free(callgrind_udata_t *udata) {
-    callgrind_caller_t *caller, *caller_tmp;
-    callgrind_callee_t *callee, *callee_tmp;
+static void callgrind_free(callgrind_udata *udata) {
+    callgrind_caller *caller, *caller_tmp;
+    callgrind_callee *callee, *callee_tmp;
 
     HASH_ITER(hh, udata->callers, caller, caller_tmp) {
         HASH_ITER(hh, caller->callees, callee, callee_tmp) {
@@ -233,11 +233,11 @@ static void callgrind_free(callgrind_udata_t *udata) {
     }
 }
 
-static int callgrind_sort_callers(callgrind_caller_t *a, callgrind_caller_t *b) {
+static int callgrind_sort_callers(callgrind_caller *a, callgrind_caller *b) {
     return strcmp(a->loc_str, b->loc_str);
 }
 
-static int callgrind_sort_callees(callgrind_callee_t *a, callgrind_callee_t *b) {
+static int callgrind_sort_callees(callgrind_callee *a, callgrind_callee *b) {
     return strcmp(a->loc_str, b->loc_str);
 }
 

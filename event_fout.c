@@ -11,19 +11,19 @@ typedef struct event_handler_fout_udata_s {
     char trace_id_tail[64];
     size_t trunc_marker_len;
     size_t trace_id_tail_len;
-} event_handler_fout_udata_t;
+} event_handler_fout_udata;
 
-static int event_handler_fout_write(event_handler_fout_udata_t *udata);
-static int event_handler_fout_write_whole(event_handler_fout_udata_t *udata);
-static int event_handler_fout_write_chunked(event_handler_fout_udata_t *udata);
-static int event_handler_fout_write_chunk(event_handler_fout_udata_t *udata, char *body, size_t body_len, char sentinel);
+static int event_handler_fout_write(event_handler_fout_udata *udata);
+static int event_handler_fout_write_whole(event_handler_fout_udata *udata);
+static int event_handler_fout_write_chunked(event_handler_fout_udata *udata);
+static int event_handler_fout_write_chunk(event_handler_fout_udata *udata, char *body, size_t body_len, char sentinel);
 static char *event_handler_fout_find_chunk_end(char *chunk_start, char *stop, size_t max_chunk_len);
-static void event_handler_fout_fill_trace_id(event_handler_fout_udata_t *udata, uint64_t trace_id, uint64_t chunk_idx);
+static void event_handler_fout_fill_trace_id(event_handler_fout_udata *udata, uint64_t trace_id, uint64_t chunk_idx);
 static void event_handler_fout_iov_set(struct iovec *iov, void *base, size_t len);
 static int event_handler_fout_writev(int fd, struct iovec *iov, int iovcnt);
-static void event_handler_fout_snprintf(event_handler_fout_udata_t *udata, int strip_delim, const char *fmt, ...);
-static void event_handler_fout_truncate(event_handler_fout_udata_t *udata);
-static int event_handler_fout_realloc(event_handler_fout_udata_t *udata, size_t needed_cap);
+static void event_handler_fout_snprintf(event_handler_fout_udata *udata, int strip_delim, const char *fmt, ...);
+static void event_handler_fout_truncate(event_handler_fout_udata *udata);
+static int event_handler_fout_realloc(event_handler_fout_udata *udata, size_t needed_cap);
 static int event_handler_fout_open(int *fd);
 static pthread_mutex_t event_handler_fout_mutex = PTHREAD_MUTEX_INITIALIZER;
 static uint64_t event_handler_fout_trace_id = 0;
@@ -33,10 +33,10 @@ int event_handler_fout(struct trace_context_s *context, int event_type) {
     int rv, fd;
     trace_frame *frame;
     trace_request *request;
-    event_handler_fout_udata_t *udata;
+    event_handler_fout_udata *udata;
     struct timeval tv;
 
-    udata = (event_handler_fout_udata_t*)context->event_udata;
+    udata = (event_handler_fout_udata*)context->event_udata;
     if (!udata && event_type != PHPSPY_TRACE_EVENT_INIT) {
         return PHPSPY_ERR;
     }
@@ -44,7 +44,7 @@ int event_handler_fout(struct trace_context_s *context, int event_type) {
     switch (event_type) {
         case PHPSPY_TRACE_EVENT_INIT:
             try(rv, event_handler_fout_open(&fd));
-            udata = calloc(1, sizeof(event_handler_fout_udata_t));
+            udata = calloc(1, sizeof(event_handler_fout_udata));
             udata->fd = fd;
             udata->cap = opt_fout_buffer_size;
             try(rv, event_handler_fout_realloc(udata, udata->cap));
@@ -155,7 +155,7 @@ int event_handler_fout(struct trace_context_s *context, int event_type) {
     return PHPSPY_OK;
 }
 
-static int event_handler_fout_write(event_handler_fout_udata_t *udata) {
+static int event_handler_fout_write(event_handler_fout_udata *udata) {
     int rv;
     size_t total_len;
 
@@ -181,7 +181,7 @@ static int event_handler_fout_write(event_handler_fout_udata_t *udata) {
     return rv;
 }
 
-static int event_handler_fout_write_whole(event_handler_fout_udata_t *udata) {
+static int event_handler_fout_write_whole(event_handler_fout_udata *udata) {
     struct iovec iov[3];
     int iovcnt;
 
@@ -195,7 +195,7 @@ static int event_handler_fout_write_whole(event_handler_fout_udata_t *udata) {
     return event_handler_fout_writev(udata->fd, iov, iovcnt);
 }
 
-static int event_handler_fout_write_chunked(event_handler_fout_udata_t *udata) {
+static int event_handler_fout_write_chunked(event_handler_fout_udata *udata) {
     uint64_t trace_id, chunk_idx;
     char *chunk_start, *chunk_end, *stop;
     size_t max_chunk_len;
@@ -241,7 +241,7 @@ static int event_handler_fout_write_chunked(event_handler_fout_udata_t *udata) {
     return rv;
 }
 
-static int event_handler_fout_write_chunk(event_handler_fout_udata_t *udata, char *body, size_t body_len, char sentinel) {
+static int event_handler_fout_write_chunk(event_handler_fout_udata *udata, char *body, size_t body_len, char sentinel) {
     struct iovec iov[2];
 
     event_handler_fout_iov_set(&iov[0], body, body_len);
@@ -270,7 +270,7 @@ static char *event_handler_fout_find_chunk_end(char *chunk_start, char *stop, si
     return last_delim + 1;
 }
 
-static void event_handler_fout_fill_trace_id(event_handler_fout_udata_t *udata, uint64_t trace_id, uint64_t chunk_idx) {
+static void event_handler_fout_fill_trace_id(event_handler_fout_udata *udata, uint64_t trace_id, uint64_t chunk_idx) {
     udata->trace_id_tail_len = (size_t)snprintf(
         udata->trace_id_tail,
         sizeof(udata->trace_id_tail),
@@ -304,7 +304,7 @@ static int event_handler_fout_writev(int fd, struct iovec *iov, int iovcnt) {
     return PHPSPY_OK;
 }
 
-static void event_handler_fout_snprintf(event_handler_fout_udata_t *udata, int strip_delim, const char *fmt, ...) {
+static void event_handler_fout_snprintf(event_handler_fout_udata *udata, int strip_delim, const char *fmt, ...) {
     int append_len, i;
     va_list vl;
     char *delim, *cur, *stop;
@@ -352,7 +352,7 @@ static void event_handler_fout_snprintf(event_handler_fout_udata_t *udata, int s
     udata->len += (size_t)append_len;
 }
 
-static void event_handler_fout_truncate(event_handler_fout_udata_t *udata) {
+static void event_handler_fout_truncate(event_handler_fout_udata *udata) {
     char *last_delim;
 
     udata->truncated = 1;
@@ -362,7 +362,7 @@ static void event_handler_fout_truncate(event_handler_fout_udata_t *udata) {
     udata->buf[udata->len] = '\0';
 }
 
-static int event_handler_fout_realloc(event_handler_fout_udata_t *udata, size_t needed_cap) {
+static int event_handler_fout_realloc(event_handler_fout_udata *udata, size_t needed_cap) {
     size_t new_cap;
     char *new_buf;
 

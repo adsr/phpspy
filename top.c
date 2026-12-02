@@ -11,7 +11,7 @@ typedef struct func_entry_s {
     unsigned long total_count_incl;
     float percent_excl;
     UT_hash_handle hh;
-} func_entry_t;
+} func_entry;
 
 static int fork_child(int argc, char **argv, pid_t *pid, int *outfd, int *errfd);
 static void filter_child_args(int argc, char **argv);
@@ -21,8 +21,8 @@ static void handle_line(char *line, int line_len);
 static void handle_event(struct tb_event *event);
 static void display(void);
 
-static func_entry_t *func_map = NULL;
-static func_entry_t **func_list = NULL;
+static func_entry *func_map = NULL;
+static func_entry **func_list = NULL;
 static size_t func_list_len = 0;
 static size_t func_list_size = 0;
 static char buf[BUF_SIZE];
@@ -224,7 +224,7 @@ static void handle_line(char *line, int line_len) {
     unsigned long frame_num;
     char *func;
     size_t func_len;
-    func_entry_t *func_el;
+    func_entry *func_el;
 
     if (line_len < 3) return;
     if (line[0] == '#') return;
@@ -237,12 +237,12 @@ static void handle_line(char *line, int line_len) {
 
     HASH_FIND(hh, func_map, func, func_len, func_el);
     if (!func_el) {
-        func_el = calloc(1, sizeof(func_entry_t));
+        func_el = calloc(1, sizeof(func_entry));
         snprintf(func_el->func, FUNC_SIZE, "%.*s", (int)func_len, func);
         HASH_ADD_STR(func_map, func, func_el);
         func_list_len += 1;
         if (func_list_len > func_list_size) {
-            func_list = realloc(func_list, sizeof(func_entry_t*) * (func_list_size + 1024));
+            func_list = realloc(func_list, sizeof(func_entry*) * (func_list_size + 1024));
             func_list_size += 1024;
         }
         func_list[func_list_len-1] = func_el;
@@ -267,9 +267,9 @@ static void handle_event(struct tb_event *event) {
 }
 
 static int func_list_compare(const void *a, const void *b) {
-    func_entry_t *fa, *fb;
-    fa = *((func_entry_t**)a);
-    fb = *((func_entry_t**)b);
+    func_entry *fa, *fb;
+    fa = *((func_entry**)a);
+    fb = *((func_entry**)b);
     if (fb->count_excl == fa->count_excl) {
         if (fb->count_incl == fa->count_incl) {
             if (fb->total_count_excl == fa->total_count_excl) {
@@ -287,11 +287,11 @@ static int func_list_compare(const void *a, const void *b) {
 
 static void display(void) {
     int y, w, h;
-    func_entry_t *el;
+    func_entry *el;
     size_t i;
 
     if (func_list_len > 0) {
-        qsort(func_list, func_list_len, sizeof(func_entry_t*), func_list_compare);
+        qsort(func_list, func_list_len, sizeof(func_entry*), func_list_compare);
         for (i = 0; i < func_list_len; i++) {
             func_list[i]->total_count_excl += func_list[i]->count_excl;
             func_list[i]->total_count_incl += func_list[i]->count_incl;
