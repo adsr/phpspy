@@ -160,6 +160,8 @@ All with no changes to your application and minimal overhead.
                                            where <global> is one of:
                                            post|get|cookie|server|files|globals
                                            e.g., server.REQUEST_TIME
+          --peek-buf-size=<size>         Set peek buffer size to `size` bytes
+                                           (default: 4096)
       -t, --top                          Show dynamic top-like output
 
 ### Output format

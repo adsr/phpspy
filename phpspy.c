@@ -39,6 +39,7 @@ static char *opt_path_child_out = "phpspy.%d.out";
 static char *opt_path_child_err = "phpspy.%d.err";
 static char *opt_phpv = "auto";
 static int opt_pause = 0;
+static int opt_peek_buf_size = 4096;
 static int (*opt_event_handler)(struct trace_context_s *context, int event_type) = event_handler_fout;
 static char *opt_event_handler_opts = NULL;
 static int opt_continue_on_error = 0;
@@ -63,7 +64,7 @@ static void cleanup(void);
 static int pause_pid(pid_t pid);
 static int unpause_pid(pid_t pid);
 static void redirect_child_stdio(int proc_fd, char *opt_path);
-static int find_addresses(trace_target *target);
+static int main_pid_find_addrs(trace_target *target);
 static void clock_get(struct timespec *ts);
 static void clock_add(struct timespec *a, struct timespec *b, struct timespec *res);
 static int clock_diff(struct timespec *a, struct timespec *b);
@@ -234,6 +235,8 @@ void usage(FILE *fp, int exit_code) {
     fprintf(fp, "                                       where <global> is one of:\n");
     fprintf(fp, "                                       post|get|cookie|server|files|globals\n");
     fprintf(fp, "                                       e.g., server.REQUEST_TIME\n");
+    fprintf(fp, "      --peek-buf-size=<size>         Set peek buffer size to `size` bytes\n");
+    fprintf(fp, "                                       (default: %d)\n", opt_peek_buf_size);
     fprintf(fp, "  -t, --top                          Show dynamic top-like output\n");
     cleanup();
     exit(exit_code);
@@ -305,6 +308,7 @@ static void parse_opts(int argc, char **argv) {
         { "pause-process",         no_argument,       NULL, 'S' },
         { "peek-var",              required_argument, NULL, 'e' },
         { "peek-global",           required_argument, NULL, 'g' },
+        { "peek-buf-size",         required_argument, NULL, PHPSPY_LONGOPT_PEEK_BUF_SIZE },
         { "peek-pdo",              no_argument,       NULL, 'D' },
         { "top",                   no_argument,       NULL, 't' },
         { "libname-awk-patt",      required_argument, NULL, PHPSPY_LONGOPT_LIBNAME_AWK_PATT },
@@ -417,6 +421,7 @@ static void parse_opts(int argc, char **argv) {
             case 'S': opt_pause = 1; break;
             case 'e': varpeek_add(optarg); break;
             case 'g': glopeek_add(optarg); break;
+            case PHPSPY_LONGOPT_PEEK_BUF_SIZE: opt_peek_buf_size = atoi_with_min_or_exit("--peek-buf-size", optarg, 1); break;
             case 't': opt_top_mode = 1; break;
             case PHPSPY_LONGOPT_LIBNAME_AWK_PATT: opt_libname_awk_patt = optarg; break;
             case 'D': opt_peek_pdo = 1; break;
@@ -426,30 +431,38 @@ static void parse_opts(int argc, char **argv) {
     }
 }
 
-int main_pid(pid_t pid) {
-    int rv;
-    trace_context context;
-    trace_stats stats_pid;
-    struct timespec start_time, end_time, sleep_time, _stop_time, limit_time, stats_end_time, _warn_time;
-    struct timespec *stop_time, *warn_time;
-
-    memset(&context, 0, sizeof(trace_context));
-    memset(&stats_pid, 0, sizeof(trace_stats));
-    context.target.pid = pid;
-    context.event_handler = opt_event_handler;
-    context.event_handler_opts = opt_event_handler_opts;
+static int main_pid_init_ctx(trace_context *context, pid_t pid) {
+    memset(context, 0, sizeof(trace_context));
+    context->target.pid = pid;
+    context->event_handler = opt_event_handler;
+    context->event_handler_opts = opt_event_handler_opts;
     if (opt_max_stack_depth_from_root >= 0) {
-        utarray_new(context.stack_ptrs, &ut_ptr_icd);
+        utarray_new(context->stack_ptrs, &ut_ptr_icd);
     }
-    try(rv, find_addresses(&context.target));
-    try(rv, context.event_handler(&context, PHPSPY_TRACE_EVENT_INIT));
+    context->peek_buf_size = (size_t)opt_peek_buf_size;
+    context->peek_buf = malloc(context->peek_buf_size);
+    if (!context->peek_buf) {
+        log_perror("main_pid_init_ctx: malloc peek_buf");
+        return PHPSPY_ERR;
+    }
+    return context->event_handler(context, PHPSPY_TRACE_EVENT_INIT);
+}
 
+static void main_pid_deinit_ctx(trace_context *context) {
+    if (context->stack_ptrs) utarray_free(context->stack_ptrs);
+    context->event_handler(context, PHPSPY_TRACE_EVENT_DEINIT);
+    free(context->peek_buf);
+}
+
+static int main_pid_set_vers(trace_target *target) {
     #ifdef USE_ZEND
+    (void)target;
     do_trace_ptr = do_trace;
     #else
+    int rv;
 
     if (strcmp(opt_phpv, "auto") == 0) {
-        try(rv, get_php_version(&context.target));
+        try(rv, get_php_version(target));
     }
 
     if (strcmp("70", opt_phpv) == 0) {
@@ -481,8 +494,14 @@ int main_pid(pid_t pid) {
         return PHPSPY_ERR;
     }
     #endif
+    return PHPSPY_OK;
+}
 
-    stats_log_target(&context.target);
+static void main_pid_loop(trace_context *context, trace_stats *stats_pid) {
+    pid_t pid = context->target.pid;
+    int rv;
+    struct timespec start_time, end_time, sleep_time, _stop_time, limit_time, stats_end_time, _warn_time;
+    struct timespec *stop_time, *warn_time;
 
     /* calc stop_time */
     stop_time = NULL;
@@ -513,7 +532,7 @@ int main_pid(pid_t pid) {
         /* trace (maybe with PTRACE_ATTACH) */
         rv = 0;
         if (opt_pause) rv |= pause_pid(pid);
-        rv |= do_trace_ptr(&context);
+        rv |= do_trace_ptr(context);
         if (opt_pause) rv |= unpause_pid(pid);
         if (opt_stats) clock_get(&stats_end_time);
 
@@ -527,8 +546,8 @@ int main_pid(pid_t pid) {
 
         /* record stats; maybe warn once that no traces have been captured */
         if (opt_stats) {
-            stats_record(&stats_pid, rv, clock_diff_ns(&start_time, &stats_end_time));
-            stats_log_no_traces(pid, &stats_pid, &start_time, &warn_time);
+            stats_record(stats_pid, rv, clock_diff_ns(&start_time, &stats_end_time));
+            stats_log_no_traces(pid, stats_pid, &start_time, &warn_time);
         }
 
         /* maybe apply trace limit. truncated records count. */
@@ -554,10 +573,25 @@ int main_pid(pid_t pid) {
         calc_sleep_time(&end_time, &start_time, &sleep_time);
         nanosleep(&sleep_time, NULL);
     }
+}
 
-    if (context.stack_ptrs) utarray_free(context.stack_ptrs);
-    context.event_handler(&context, PHPSPY_TRACE_EVENT_DEINIT);
-    if (opt_stats) stats_fold_pid(&stats_pid);
+int main_pid(pid_t pid) {
+    int rv;
+    trace_context context;
+    trace_stats stats_pid;
+
+    memset(&stats_pid, 0, sizeof(trace_stats));
+
+    do {
+        try_break(rv, main_pid_init_ctx(&context, pid));
+        try_break(rv, main_pid_find_addrs(&context.target));
+        try_break(rv, main_pid_set_vers(&context.target));
+        stats_log_target(&context.target);
+        main_pid_loop(&context, &stats_pid);
+        if (opt_stats) stats_fold_pid(&stats_pid);
+    } while (0);
+
+    main_pid_deinit_ctx(&context);
 
     /* in pgrep mode, trigger done condition if we went over the trace limit.
        it is ok for multiple threads to call this. */
@@ -566,7 +600,7 @@ int main_pid(pid_t pid) {
     }
 
     /* TODO proper signal handling for non-pgrep modes */
-    return PHPSPY_OK;
+    return rv;
 }
 
 static int main_fork(int argc, char **argv) {
@@ -697,7 +731,7 @@ static void redirect_child_stdio(int proc_fd, char *opt_path) {
     free(redir_path);
 }
 
-static int find_addresses(trace_target *target) {
+static int main_pid_find_addrs(trace_target *target) {
     int rv;
     addr_memo memo;
 

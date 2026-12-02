@@ -114,3 +114,20 @@ declare -A test_not_expected
 test_not_expected[no_pdo_lines_without_flag]="^# varpeek #pdo_"
 test_invoke
 rm -f "$php_file"
+
+# long SQL
+read -r -d '' php_src <<'EOD'
+<?php
+$x = str_repeat('x', 1000);
+$pdo = new PDO('sqlite::memory:');
+$pdo->sqliteCreateFunction('slow', function ($x) { sleep(1); return $x; }, 1);
+$stmt = $pdo->prepare("SELECT slow(1) WHERE '$x' <> ''");
+$stmt->execute([]);
+EOD
+php_file=$(mktemp)
+echo "$php_src" >"$php_file"
+test_phpspy_opts=(--limit=1 --peek-pdo -- "${PHP[@]}" "$php_file")
+declare -A test_expected
+test_expected[pdo_sql_long]="^# varpeek #pdo_sql@PDOStatement::execute = SELECT slow\(1\) WHERE 'x{1000}' <> ''$"
+test_invoke
+rm -f "$php_file"
