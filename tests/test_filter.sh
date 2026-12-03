@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck disable=SC2034 # ignore seemingly unused test_invoke params
+# shellcheck disable=SC2034 # ignore unused vars
 # shellcheck disable=SC2016 # ignore $var in single quote strings
 # shellcheck source=/dev/null
 source "$TEST_SH"

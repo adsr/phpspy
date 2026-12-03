@@ -1,5 +1,5 @@
 #!/bin/bash
-# shellcheck disable=SC2034 # ignore seemingly unused test_invoke params
+# shellcheck disable=SC2034 # ignore unused vars
 # shellcheck disable=SC2069 # ignore redir warning in _phpspy_err
 # shellcheck source=/dev/null
 source "$TEST_SH"
