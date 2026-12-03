@@ -57,6 +57,7 @@ static uint64_t stats_pid_count = 0;
 static struct timespec stats_start_time;
 static int stats_no_traces_warned = 0;
 static uint64_t stats_no_traces_suppressed = 0;
+static uint64_t stats_attach_failed = 0;
 
 static void parse_opts(int argc, char **argv);
 static int main_fork(int argc, char **argv);
@@ -130,14 +131,17 @@ void usage(FILE *fp, int exit_code) {
     }
     fprintf(fp, "Usage:\n");
     fprintf(fp, "  phpspy [options] -p <pid>\n");
-    fprintf(fp, "  phpspy [options] -P <pgrep-args>\n");
+    fprintf(fp, "  phpspy [options] -P <pgrep-argv>\n");
     fprintf(fp, "  phpspy [options] [--] <cmd>\n");
     fprintf(fp, "\n");
     fprintf(fp, "Options:\n");
     fprintf(fp, "  -h, --help                         Show this help\n");
     fprintf(fp, "  -p, --pid=<pid>                    Trace PHP process at `pid`\n");
-    fprintf(fp, "  -P, --pgrep=<args>                 Concurrently trace processes that\n");
-    fprintf(fp, "                                       match pgrep `args` (see also `-T`)\n");
+    fprintf(fp, "  -P, --pgrep=<argv>                 Concurrently trace processes that\n");
+    fprintf(fp, "                                       match pgrep `argv`. Note `argv` is\n");
+    fprintf(fp, "                                       passed verbatim to a sub-shell, so\n");
+    fprintf(fp, "                                       be mindful of quoting.\n");
+    fprintf(fp, "                                       (see also `-T`)\n");
     fprintf(fp, "  -T, --threads=<num>                Set number of threads to use with `-P`\n");
     fprintf(fp, "                                       (default: %d)\n", opt_num_workers);
     fprintf(fp, "  -s, --sleep-ns=<ns>                Sleep `ns` nanoseconds between traces\n");
@@ -593,6 +597,10 @@ int main_pid(pid_t pid) {
 
     main_pid_deinit_ctx(&context);
 
+    if (opt_stats && rv != 0) {
+        __atomic_add_fetch(&stats_attach_failed, 1, __ATOMIC_RELAXED);
+    }
+
     /* in pgrep mode, trigger done condition if we went over the trace limit.
        it is ok for multiple threads to call this. */
     if (in_pgrep_mode && opt_trace_limit > 0 && trace_count >= opt_trace_limit) {
@@ -812,7 +820,7 @@ static void stats_log_report(void) {
     struct timespec now;
     double dur_s, ms_per_sample;
 
-    if (!opt_stats || stats_pid_count <= 0) return;
+    if (!opt_stats || stats_pid_count + stats_attach_failed <= 0) return;
 
     clock_get(&now);
     dur_s = clock_diff_ns(&stats_start_time, &now) / 1e9;
@@ -835,9 +843,16 @@ static void stats_log_report(void) {
         ms_per_sample
     );
 
+    if (stats_attach_failed > 0) {
+        log_error(
+            "stats_log_report: %lu attach(es) failed\n",
+            (unsigned long)stats_attach_failed
+        );
+    }
+
     if (stats_no_traces_suppressed > 0) {
         log_error(
-            "stats_log_report: %lu more pid(s) captured 0 traces\n",
+            "stats_log_report: %lu pid(s) captured 0 traces\n",
             (unsigned long)stats_no_traces_suppressed
         );
     }
@@ -1044,6 +1059,7 @@ static int get_php_version(trace_target *target) {
         pclose(pcmd);
     }
 
+    // TODO: Avoid opt_phpv race in pgrep mode
     if      (strncmp(phpv, "7.0", 3) == 0) opt_phpv = "70";
     else if (strncmp(phpv, "7.1", 3) == 0) opt_phpv = "71";
     else if (strncmp(phpv, "7.2", 3) == 0) opt_phpv = "72";
