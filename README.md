@@ -63,17 +63,21 @@ auth prompt.
     $ make setcap test
 
 ### Usage
+
     $ ./phpspy -h
     Usage:
       phpspy [options] -p <pid>
-      phpspy [options] -P <pgrep-args>
+      phpspy [options] -P <pgrep-argv>
       phpspy [options] [--] <cmd>
 
     Options:
       -h, --help                         Show this help
       -p, --pid=<pid>                    Trace PHP process at `pid`
-      -P, --pgrep=<args>                 Concurrently trace processes that
-                                           match pgrep `args` (see also `-T`)
+      -P, --pgrep=<argv>                 Concurrently trace processes that
+                                           match pgrep `argv`. Note `argv` is
+                                           passed verbatim to a sub-shell, so
+                                           be mindful of quoting.
+                                           (see also `-T`)
       -T, --threads=<num>                Set number of threads to use with `-P`
                                            (default: 16)
       -s, --sleep-ns=<ns>                Sleep `ns` nanoseconds between traces
