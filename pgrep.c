@@ -1,20 +1,45 @@
 #include "phpspy.h"
 
+#define PHPSPY_PID_STRIKES 2
+
+enum { PID_QUEUED, PID_ATTACHED, PID_FAILED };
+
+typedef struct pid_map {
+    pid_t pid;
+    int status;
+    int fail_count;
+    uint32_t gen;
+    UT_hash_handle hh;
+} pid_map;
+
 static int wait_for_turn(char producer_or_consumer);
 static void pgrep_for_pids(void);
 static void *run_work_thread(void *arg);
-static int is_already_attached(int pid);
+static int queue_pids(FILE *pcmd);
+static void init_pgrep_cmd(void);
+static void check_pgrep_args(void);
+static pid_map *find_pid(pid_t pid);
+static void touch_pid(pid_map *e);
+static int can_queue_pid(pid_map *e);
+static void queue_pid(pid_map *e, pid_t pid);
+static pid_map *add_pid(pid_t pid);
+static void attach_pid(pid_t pid);
+static void detach_pid(pid_t pid, int rv);
+static void prune_pids(void);
+static void free_pid_map(void);
 static void init_work_threads(void);
 static void deinit_work_threads(void);
 static int block_all_signals(void);
 static void handle_signal(int signum);
 static void *run_signal_thread(void *arg);
 
-static int *avail_pids = NULL;
-static int *attached_pids = NULL;
+static char *pgrep_cmd = NULL;
+static int *queued_pids = NULL;
 static pthread_t *work_threads = NULL;
 static pthread_t signal_thread;
-static int avail_pids_count = 0;
+static int queued_pids_count = 0;
+static pid_map *pids = NULL;
+static uint32_t pid_gen = 0;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t can_produce = PTHREAD_COND_INITIALIZER;
 static pthread_cond_t can_consume = PTHREAD_COND_INITIALIZER;
@@ -27,6 +52,9 @@ int main_pgrep(void) {
         log_error("Expected max concurrent workers (-T) > 0\n");
         exit(1);
     }
+
+    init_pgrep_cmd();
+    check_pgrep_args();
 
     pthread_create(&signal_thread, NULL, run_signal_thread, NULL);
     block_all_signals();
@@ -50,6 +78,9 @@ int main_pgrep(void) {
 
     deinit_work_threads();
 
+    free_pid_map();
+    free(pgrep_cmd);
+
     log_error("main_pgrep finished gracefully\n");
     return 0;
 }
@@ -58,9 +89,9 @@ static int wait_for_turn(char producer_or_consumer) {
     struct timespec timeout;
     pthread_mutex_lock(&mutex);
     while (!done) {
-        if (producer_or_consumer == 'p' && avail_pids_count < opt_num_workers) {
+        if (producer_or_consumer == 'p' && queued_pids_count < opt_num_workers) {
             break;
-        } else if (avail_pids_count > 0) {
+        } else if (queued_pids_count > 0) {
             break;
         }
         clock_gettime(CLOCK_REALTIME, &timeout);
@@ -80,27 +111,13 @@ static int wait_for_turn(char producer_or_consumer) {
 
 static void pgrep_for_pids(void) {
     FILE *pcmd;
-    char *pgrep_cmd;
-    char line[64];
-    int pid;
     int found;
     struct timespec timeout;
-    if (asprintf(&pgrep_cmd, "pgrep %s%s", opt_pgrep_args, opt_quiet ? " 2>/dev/null" : "") < 0) {
-        errno = ENOMEM;
-        log_perror("asprintf");
-        exit(1);
-    }
     while (!done) {
         if (wait_for_turn('p')) break;
         found = 0;
         if ((pcmd = popen(pgrep_cmd, "r")) != NULL) {
-            while (avail_pids_count < opt_num_workers && fgets(line, sizeof(line), pcmd) != NULL) {
-                if (strlen(line) < 1 || *line == '\n') continue;
-                pid = atoi(line);
-                if (is_already_attached(pid)) continue;
-                avail_pids[avail_pids_count++] = pid;
-                found += 1;
-            }
+            found = queue_pids(pcmd);
             pclose(pcmd);
         }
         if (found > 0) {
@@ -116,40 +133,150 @@ static void pgrep_for_pids(void) {
         }
         pthread_mutex_unlock(&mutex);
     }
-    free(pgrep_cmd);
 }
 
 static void *run_work_thread(void *arg) {
-    int worker_num;
-    worker_num = (long)arg;
+    pid_t pid;
+    (void)arg;
     while (!done) {
         if (wait_for_turn('c')) break;
-        attached_pids[worker_num] = avail_pids[--avail_pids_count];
+        pid = queued_pids[--queued_pids_count];
+        attach_pid(pid);
         pthread_cond_signal(&can_produce);
         pthread_mutex_unlock(&mutex);
-        main_pid(attached_pids[worker_num]);
-        attached_pids[worker_num] = 0;
+        detach_pid(pid, main_pid(pid));
     }
     return NULL;
 }
 
-static int is_already_attached(int pid) {
-    int i;
-    for (i = 0; i < opt_num_workers; i++) {
-        if (attached_pids[i] == pid) {
-            return 1;
-        } else if (i < avail_pids_count && avail_pids[i] == pid) {
-            return 1;
-        }
+static int queue_pids(FILE *pcmd) {
+    char line[64];
+    pid_t pid;
+    pid_map *e;
+    int found;
+    found = 0;
+    while (fgets(line, sizeof(line), pcmd) != NULL) {
+        pid = atoi(line);
+        if (pid < 1) continue;
+        e = find_pid(pid);
+        if (e) touch_pid(e);
+        if (e && !can_queue_pid(e)) continue;
+        if (queued_pids_count >= opt_num_workers) continue;
+        queue_pid(e, pid);
+        queued_pids[queued_pids_count++] = pid;
+        found += 1;
     }
-    return 0;
+    prune_pids();
+    return found;
+}
+
+static void init_pgrep_cmd(void) {
+    int rv;
+    rv = asprintf(
+        &pgrep_cmd,
+        "exec pgrep %s%s",
+        opt_pgrep_args,
+        opt_quiet ? " 2>/dev/null" : ""
+    );
+    if (rv < 0) {
+        errno = ENOMEM;
+        log_perror("asprintf");
+        exit(1);
+    }
+}
+
+static void check_pgrep_args(void) {
+    FILE *pcmd;
+    char buf[4096];
+    int status;
+    if ((pcmd = popen(pgrep_cmd, "r")) == NULL) {
+        log_perror("popen");
+        exit(1);
+    }
+    while (fread(buf, 1, sizeof(buf), pcmd) > 0);
+    status = pclose(pcmd);
+    // pgrep(1) exit statuses are:
+    // 0==match, 1==no match, 2==syntax error, 3==fatal
+    if (status < 0 || !WIFEXITED(status) || WEXITSTATUS(status) >= 2) {
+        log_error("check_pgrep_args: `%s` failed\n", pgrep_cmd);
+        exit(1);
+    }
+}
+
+static pid_map *find_pid(pid_t pid) {
+    pid_map *e;
+    HASH_FIND(hh, pids, &pid, sizeof(pid_t), e);
+    return e;
+}
+
+static void touch_pid(pid_map *e) {
+    e->gen = pid_gen;
+}
+
+static int can_queue_pid(pid_map *e) {
+    if (e->status == PID_QUEUED || e->status == PID_ATTACHED) return 0;
+    return e->fail_count < PHPSPY_PID_STRIKES;
+}
+
+static void queue_pid(pid_map *e, pid_t pid) {
+    if (e == NULL) e = add_pid(pid);
+    e->status = PID_QUEUED;
+    touch_pid(e);
+}
+
+static pid_map *add_pid(pid_t pid) {
+    pid_map *e;
+    if ((e = calloc(1, sizeof(pid_map))) == NULL) {
+        errno = ENOMEM;
+        log_perror("calloc");
+        exit(1);
+    }
+    e->pid = pid;
+    HASH_ADD(hh, pids, pid, sizeof(pid_t), e);
+    return e;
+}
+
+static void attach_pid(pid_t pid) {
+    find_pid(pid)->status = PID_ATTACHED;
+}
+
+static void detach_pid(pid_t pid, int rv) {
+    pid_map *e;
+    pthread_mutex_lock(&mutex);
+    e = find_pid(pid);
+    if (rv == PHPSPY_OK) {
+        HASH_DEL(pids, e);
+        free(e);
+    } else {
+        // TODO: Distinguish "could not trace" from other errors
+        e->fail_count += 1;
+        e->status = PID_FAILED;
+    }
+    pthread_mutex_unlock(&mutex);
+}
+
+static void prune_pids(void) {
+    pid_map *e, *tmp;
+    HASH_ITER(hh, pids, e, tmp) {
+        if (e->status != PID_FAILED || e->gen == pid_gen) continue;
+        HASH_DEL(pids, e);
+        free(e);
+    }
+    pid_gen += 1;
+}
+
+static void free_pid_map(void) {
+    pid_map *e, *tmp;
+    HASH_ITER(hh, pids, e, tmp) {
+        HASH_DEL(pids, e);
+        free(e);
+    }
 }
 
 static void init_work_threads(void) {
-    avail_pids = calloc(opt_num_workers, sizeof(int));
-    attached_pids = calloc(opt_num_workers, sizeof(int));
+    queued_pids = calloc(opt_num_workers, sizeof(int));
     work_threads = calloc(opt_num_workers, sizeof(pthread_t));
-    if (!avail_pids || !attached_pids || !work_threads) {
+    if (!queued_pids || !work_threads) {
         errno = ENOMEM;
         log_perror("calloc");
         exit(1);
@@ -160,8 +287,7 @@ static void init_work_threads(void) {
 }
 
 static void deinit_work_threads(void) {
-    free(avail_pids);
-    free(attached_pids);
+    free(queued_pids);
     free(work_threads);
     pthread_mutex_destroy(&mutex);
     pthread_cond_destroy(&can_produce);
