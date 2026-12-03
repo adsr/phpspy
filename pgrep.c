@@ -324,11 +324,11 @@ static void *run_signal_thread(void *arg) {
 
     (void)arg;
 
-    /* Create done_pipe */
+    // Create done_pipe
     rv = pipe(done_pipe);
     rv = fcntl(done_pipe[1], F_SETFL, O_NONBLOCK);
 
-    /* Install signal handler */
+    // Install signal handler
     memset(&sa, 0, sizeof(struct sigaction));
     sa.sa_handler = handle_signal;
     sigaction(SIGINT, &sa, NULL);
@@ -338,7 +338,7 @@ static void *run_signal_thread(void *arg) {
     sa.sa_handler = SIG_IGN;
     sigaction(SIGPIPE, &sa, NULL);
 
-    /* Wait for write on done_pipe from write_done_pipe */
+    // Wait for write on done_pipe from write_done_pipe
     do {
         FD_ZERO(&rfds);
         FD_SET(done_pipe[0], &rfds);
@@ -347,10 +347,10 @@ static void *run_signal_thread(void *arg) {
         rv = select(done_pipe[0]+1, &rfds, NULL, NULL, &tv);
     } while (rv < 1);
 
-    /* Read pipe for fun */
+    // Read pipe for fun
     rv = read(done_pipe[0], &ignore, sizeof(int));
 
-    /* Set done flag; wake up all threads */
+    // Set done flag; wake up all threads
     done = 1;
     pthread_mutex_lock(&mutex);
     pthread_cond_broadcast(&can_consume);

@@ -41,18 +41,18 @@ int main_top(int argc, char **argv) {
     struct timespec ts, last_display;
     struct tb_event event;
     int rc, i;
-    /* TODO consider doing this by aggregating in-process instead of fork/stdout */
+    // TODO consider doing this by aggregating in-process instead of fork/stdout
 
     outfd = errfd = ttyfd = pid = -1;
 
     if (opt_pid == -1 && opt_pgrep_args == NULL && optind >= argc) {
-        /* TODO DRY with main() */
+        // TODO DRY with main()
         log_error("Expected pid (-p), pgrep (-P), or command\n\n");
         usage(stderr, 1);
         return 1;
     }
 
-    /* TODO refactor this function */
+    // TODO refactor this function
     filter_child_args(argc, argv);
     snprintf(phpspy_args, BUF_SIZE, "phpspy ");
     for (i = 1; i < argc; i++) {
@@ -71,7 +71,7 @@ int main_top(int argc, char **argv) {
     last_display.tv_sec = 0;
     last_display.tv_nsec = 0;
 
-    tb_init(); /* TODO support for ncurses for portability sake? */
+    tb_init(); // TODO support for ncurses for portability sake?
     while (!done) {
         clock_gettime(CLOCK_MONOTONIC, &ts);
         if (last_display.tv_sec == 0 || ts.tv_sec - last_display.tv_sec >= 1) {
@@ -87,10 +87,10 @@ int main_top(int argc, char **argv) {
         rc = select(maxfd + 1, &readfds, NULL, NULL, &timeout);
         if (rc < 0) {
             if (errno == EINTR) {
-                /* Probably due to SIGWINCH (terminal resize) */
-                /* Call tb_peek_event to let termbox update dimensions */
+                // Probably due to SIGWINCH (terminal resize)
+                // Call tb_peek_event to let termbox update dimensions
                 tb_peek_event(&event, 0);
-                last_display.tv_sec = 0; /* Immediately re-display */
+                last_display.tv_sec = 0; // Immediately re-display
                 continue;
             }
             log_perror("select");
@@ -200,7 +200,7 @@ static void read_child_out(int fd) {
 }
 
 static void read_child_err(int fd) {
-    /* TODO DRY with read_child_out */
+    // TODO DRY with read_child_out
     char buf[BUF_SIZE];
     char *nl;
     size_t buf_pos;
@@ -263,7 +263,7 @@ static void handle_event(struct tb_event *event) {
     } else if (event->ch == 'p') {
         is_paused = 1 - is_paused;
     }
-    /* TODO other commands in top mode */
+    // TODO other commands in top mode
 }
 
 static int func_list_compare(const void *a, const void *b) {

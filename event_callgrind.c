@@ -1,10 +1,8 @@
 #include "phpspy.h"
 
-/*
- * $ ./phpspy  -j callgrind -o out.cg -- php -r 'for ($i=0; $i<5; $i++) { time_nanosleep(0, 1000 * 1000 * 500); usleep(500 * 1000); }'
- * process_vm_readv: No such process
- * $ ./gprof2dot.py -o out.dot -f callgrind out.cg && dot -Tsvg out.dot -o out.svg
- */
+// $ ./phpspy  -j callgrind -o out.cg -- php -r 'for ($i=0; $i<5; $i++) { time_nanosleep(0, 1000 * 1000 * 500); usleep(500 * 1000); }'
+// process_vm_readv: No such process
+// $ ./gprof2dot.py -o out.dot -f callgrind out.cg && dot -Tsvg out.dot -o out.svg
 
 #define MAX_STACK_DEPTH 128
 
@@ -44,42 +42,40 @@ static void callgrind_free(callgrind_udata *udata);
 static int callgrind_sort_callers(callgrind_caller *a, callgrind_caller *b);
 static int callgrind_sort_callees(callgrind_callee *a, callgrind_callee *b);
 
-/*
- *  prev: (nil)
- *  self: main a b c        c.excl++
- *                          root.calls[main].incl++
- *                          main.calls[a].incl++    main.calls[a].count++
- *                          a.calls[b].incl++       a.calls[b].count++
- *                          b.calls[c].incl++       b.calls[c].count++
- *
- *  prev: main a b c
- *  self: main a b          b.excl++
- *                          root.calls[main].incl++
- *                          main.calls[a].incl++
- *                          a.calls[b].incl++
- *
- *  prev: main a b c
- *  self: main a b c d      d.excl++
- *                          root.calls[main].incl++
- *                          main.calls[a].incl++
- *                          a.calls[b].incl++
- *                          b.calls[c].incl++
- *                          c.calls[d].incl++       c.calls[d].count++
- *
- *  prev: main a b c d
- *  self: main a b c d      d.excl++
- *                          root.calls[main].incl++
- *                          main.calls[a].incl++
- *                          a.calls[b].incl++
- *                          b.calls[c].incl++
- *                          c.calls[d].incl++
- *
- *  prev: main a b c d
- *  self: main x y          y.excl++
- *                          root.calls[main].incl++
- *                          main.calls[x].incl++    main.calls[x].count++
- *                          x.calls[y].incl++       x.calls[y].count++
- */
+//  prev: (nil)
+//  self: main a b c        c.excl++
+//                          root.calls[main].incl++
+//                          main.calls[a].incl++    main.calls[a].count++
+//                          a.calls[b].incl++       a.calls[b].count++
+//                          b.calls[c].incl++       b.calls[c].count++
+//
+//  prev: main a b c
+//  self: main a b          b.excl++
+//                          root.calls[main].incl++
+//                          main.calls[a].incl++
+//                          a.calls[b].incl++
+//
+//  prev: main a b c
+//  self: main a b c d      d.excl++
+//                          root.calls[main].incl++
+//                          main.calls[a].incl++
+//                          a.calls[b].incl++
+//                          b.calls[c].incl++
+//                          c.calls[d].incl++       c.calls[d].count++
+//
+//  prev: main a b c d
+//  self: main a b c d      d.excl++
+//                          root.calls[main].incl++
+//                          main.calls[a].incl++
+//                          a.calls[b].incl++
+//                          b.calls[c].incl++
+//                          c.calls[d].incl++
+//
+//  prev: main a b c d
+//  self: main x y          y.excl++
+//                          root.calls[main].incl++
+//                          main.calls[x].incl++    main.calls[x].count++
+//                          x.calls[y].incl++       x.calls[y].count++
 
 int event_handler_callgrind(struct trace_context_s *context, int event_type) {
     callgrind_udata *udata;
@@ -153,7 +149,7 @@ static void callgrind_digest_stack(callgrind_udata *udata) {
 
     for (i = udata->self_len - 1; i >= 0; i--) {
 
-        /* Find or add caller */
+        // Find or add caller
         HASH_FIND_STR(udata->callers, udata->self_str[i], caller);
         if (!caller) {
             caller = calloc(1, sizeof(callgrind_caller));
@@ -162,13 +158,13 @@ static void callgrind_digest_stack(callgrind_udata *udata) {
             HASH_ADD_STR(udata->callers, loc_str, caller);
         }
 
-        /* Increment exclusive cost if top of call stack */
+        // Increment exclusive cost if top of call stack
         if (i == 0) {
             caller->exclusive += 1;
         }
 
         if (prev_caller) {
-            /* Find or add callee in previous caller */
+            // Find or add callee in previous caller
             HASH_FIND_STR(prev_caller->callees, udata->self_str[i], callee);
             if (!callee) {
                 callee = calloc(1, sizeof(callgrind_callee));
@@ -177,17 +173,17 @@ static void callgrind_digest_stack(callgrind_udata *udata) {
                 HASH_ADD_STR(prev_caller->callees, loc_str, callee);
             }
 
-            /* Increment inclusive cost */
+            // Increment inclusive cost
             callee->inclusive += 1;
 
-            /* Increment call count if frame looks different from frame in prev trace */
+            // Increment call count if frame looks different from frame in prev trace
             if (i >= udata->prev_len
                 || strcmp(udata->self_str[i], udata->prev_str[i]) != 0
             ) {
                 callee->count += 1;
             }
         }
-        /* Remember previous caller */
+        // Remember previous caller
         prev_caller = caller;
     }
 }
@@ -242,7 +238,7 @@ static int callgrind_sort_callees(callgrind_callee *a, callgrind_callee *b) {
 }
 
 static int callgrind_open(FILE **fout) {
-    /* TODO consolidate -o -O -E flags as `-o fn` == "fn[.pid].(out|err) */
+    // TODO consolidate -o -O -E flags as `-o fn` == "fn[.pid].(out|err)
     int tfd;
     tfd = -1;
     if (strcmp(opt_path_output, "-") == 0) {

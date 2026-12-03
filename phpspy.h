@@ -118,8 +118,8 @@ typedef struct varpeek_entry_s {
 
 typedef struct glopeek_entry_s {
     char key[PHPSPY_STR_SIZE];
-    char gloname[PHPSPY_STR_SIZE]; /* The name of the superglobal array */
-    char varname[PHPSPY_STR_SIZE]; /* The name of the global variable within the superglobal array */
+    char gloname[PHPSPY_STR_SIZE]; // The name of the superglobal array
+    char varname[PHPSPY_STR_SIZE]; // The name of the global variable within the superglobal array
     UT_hash_handle hh;
 } glopeek_entry;
 

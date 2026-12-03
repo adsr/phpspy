@@ -23,7 +23,7 @@ int opt_peek_pdo = 0;
 int done = 0;
 
 static int opt_top_mode = 0;
-static long opt_sleep_ns = 10101010; /* ~99Hz */
+static long opt_sleep_ns = 10101010; // ~99Hz
 static uint64_t opt_executor_globals_addr = 0;
 static uint64_t opt_sapi_globals_addr = 0;
 static int opt_capture_req = 0;
@@ -252,12 +252,12 @@ static long strtol_with_min_or_exit(const char *name, const char *str, int min) 
     errno = 0;
     result = strtol(str, &end, 10);
     if (end <= str || *end != '\0') {
-        /* e.g. reject -H '', -H invalid, -H 5000suffix */
+        // e.g. reject -H '', -H invalid, -H 5000suffix
         log_error("Expected integer for %s, got '%s'\n", name, str);
         usage(stderr, 1);
     }
     if (result < min) {
-        /* e.g. reject -H 0 */
+        // e.g. reject -H 0
         log_error("Expected integer >= %d for %s, got '%s'\n", min, name, str);
         usage(stderr, 1);
     }
@@ -320,12 +320,11 @@ static void parse_opts(int argc, char **argv) {
         { "stats-warn-no-trace-s", required_argument, NULL, PHPSPY_LONGOPT_STATS_WARN_NO_TRACE_S },
         { 0,                       0,                 0,    0   }
     };
-    /* Parse options until the first non-option argument is reached. Effectively
-     * this makes the end-of-options-delimiter (`--`) optional. The following
-     * invocations are equivalent:
-     *   phpspy --rate-hz=2 php -r 'sleep(1);'
-     *   phpspy --rate-hz=2 -- php -r 'sleep(1);'
-     */
+    // Parse options until the first non-option argument is reached. Effectively
+    // this makes the end-of-options-delimiter (`--`) optional. The following
+    // invocations are equivalent:
+    //   phpspy --rate-hz=2 php -r 'sleep(1);'
+    //   phpspy --rate-hz=2 -- php -r 'sleep(1);'
     optind = 1;
     while (
         optind < argc
@@ -375,7 +374,7 @@ static void parse_opts(int argc, char **argv) {
                 if (regcomp(&filter_re, optarg, REG_EXTENDED | REG_NOSUB | REG_NEWLINE) == 0) {
                     opt_filter_re = &filter_re;
                 } else {
-                    log_error("parse_opts: Failed to compile filter regex\n\n"); /* TODO regerror */
+                    log_error("parse_opts: Failed to compile filter regex\n\n"); // TODO regerror
                     usage(stderr, 1);
                 }
                 opt_filter_negate = c == 'F' ? 1 : 0;
@@ -507,10 +506,10 @@ static void main_pid_loop(trace_context *context, trace_stats *stats_pid) {
     struct timespec start_time, end_time, sleep_time, _stop_time, limit_time, stats_end_time, _warn_time;
     struct timespec *stop_time, *warn_time;
 
-    /* calc stop_time */
+    // calc stop_time
     stop_time = NULL;
     if (in_pgrep_mode) {
-        /* in pgrep mode, we use a SIGALRM (see main_pgrep) */
+        // in pgrep mode, we use a SIGALRM (see main_pgrep)
     } else if (opt_time_limit_ms > 0) {
         stop_time = &_stop_time;
         limit_time.tv_sec = opt_time_limit_ms / 1000L;
@@ -519,7 +518,7 @@ static void main_pid_loop(trace_context *context, trace_stats *stats_pid) {
         clock_add(stop_time, &limit_time, stop_time);
     }
 
-    /* calc warn_time */
+    // calc warn_time
     warn_time = NULL;
     if (opt_stats && opt_stats_warn_no_trace_s > 0) {
         warn_time = &_warn_time;
@@ -530,17 +529,17 @@ static void main_pid_loop(trace_context *context, trace_stats *stats_pid) {
     }
 
     while (!done) {
-        /* record start_time */
+        // record start_time
         clock_get(&start_time);
 
-        /* trace (maybe with PTRACE_ATTACH) */
+        // trace (maybe with PTRACE_ATTACH)
         rv = 0;
         if (opt_pause) rv |= pause_pid(pid);
         rv |= do_trace_ptr(context);
         if (opt_pause) rv |= unpause_pid(pid);
         if (opt_stats) clock_get(&stats_end_time);
 
-        /* bail if pid died */
+        // bail if pid died
         if ((rv & PHPSPY_ERR_PID_DEAD) != 0) {
             if (!in_pgrep_mode) {
                 log_error("main_pid: pid %d exited\n", (int)pid);
@@ -548,31 +547,31 @@ static void main_pid_loop(trace_context *context, trace_stats *stats_pid) {
             break;
         }
 
-        /* record stats; maybe warn once that no traces have been captured */
+        // record stats; maybe warn once that no traces have been captured
         if (opt_stats) {
             stats_record(stats_pid, rv, clock_diff_ns(&start_time, &stats_end_time));
             stats_log_no_traces(pid, stats_pid, &start_time, &warn_time);
         }
 
-        /* maybe apply trace limit. truncated records count. */
+        // maybe apply trace limit. truncated records count.
         if (opt_trace_limit > 0 && (rv == PHPSPY_OK || rv == PHPSPY_ERR_TRUNCATED)) {
             if (in_pgrep_mode) {
                 __atomic_add_fetch(&trace_count, 1, __ATOMIC_SEQ_CST);
             } else {
                 trace_count += 1;
             }
-            /* in pgrep mode, it is possible for each thread to sneak in one
-               extra trace even after the limit is reached but it should exit
-               after that. */
+            // in pgrep mode, it is possible for each thread to sneak in one
+            // extra trace even after the limit is reached but it should exit
+            // after that.
             if (trace_count >= opt_trace_limit) break;
         }
 
-        /* maybe apply time limit */
+        // maybe apply time limit
         if (stop_time && clock_diff(&start_time, stop_time) >= 1) {
             break;
         }
 
-        /* calc sleep_time and sleep */
+        // calc sleep_time and sleep
         clock_get(&end_time);
         calc_sleep_time(&end_time, &start_time, &sleep_time);
         nanosleep(&sleep_time, NULL);
@@ -601,13 +600,13 @@ int main_pid(pid_t pid) {
         __atomic_add_fetch(&stats_attach_failed, 1, __ATOMIC_RELAXED);
     }
 
-    /* in pgrep mode, trigger done condition if we went over the trace limit.
-       it is ok for multiple threads to call this. */
+    // in pgrep mode, trigger done condition if we went over the trace limit.
+    // it is ok for multiple threads to call this.
     if (in_pgrep_mode && opt_trace_limit > 0 && trace_count >= opt_trace_limit) {
         write_done_pipe();
     }
 
-    /* TODO proper signal handling for non-pgrep modes */
+    // TODO proper signal handling for non-pgrep modes
     return rv;
 }
 
@@ -723,7 +722,7 @@ static void redirect_child_stdio(int proc_fd, char *opt_path) {
             exit(1);
         }
     }
-    /* TODO open once under mutex and dup for other threads */
+    // TODO open once under mutex and dup for other threads
     if ((redir_file = fopen(redir_path, "w")) == NULL) {
         log_error(
             "redirect_child_stdio: Failed to open '%s' for child %s (%s)\n",
@@ -913,8 +912,8 @@ static void varpeek_add(char *varspec) {
     varpeek_entry *varpeek;
     varpeek_var *var;
     char varpeek_key[PHPSPY_STR_SIZE];
-    /* varspec: var@/path/file.php:line */
-    /*   -or-   var@/path/file.php:start-end */
+    // varspec: var@/path/file.php:line
+    //   -or-   var@/path/file.php:start-end
     at_sign = strchr(varspec, '@');
     colon = strrchr(varspec, ':');
     dash = colon ? strrchr(colon, '-') : NULL;
@@ -960,7 +959,7 @@ static void glopeek_add(char *glospec) {
     } else if (strncmp("files.", glospec, dot-glospec) == 0) {
         gloname = "_FILES";
     } else if (strncmp("globals.", glospec, dot-glospec) == 0) {
-        gloname = ""; /* $GLOBAL variables are stored directly in the symbol table */
+        gloname = ""; // $GLOBAL variables are stored directly in the symbol table
     } else {
         log_error("glopeek_add: Invalid global: %s\n\n", glospec);
         usage(stderr, 1);
@@ -1017,14 +1016,14 @@ static int get_php_version(trace_target *target) {
     pid = target->pid;
     phpv[0] = '\0';
 
-    /* Try reading basic_functions_module */
+    // Try reading basic_functions_module
     if (target->basic_functions_module_addr) {
         if (copy_proc_mem(pid, "basic_functions_module", (void*)target->basic_functions_module_addr, &basic_functions_module, sizeof(basic_functions_module)) == 0) {
             copy_proc_mem(pid, "basic_functions_module.version", (void*)basic_functions_module.version, phpv, 3);
         }
     }
 
-    /* Try greping binary */
+    // Try greping binary
     if (phpv[0] == '\0') {
         char libname[PHPSPY_STR_SIZE];
         if (shell_escape(opt_libname_awk_patt, libname, sizeof(libname), "opt_libname_awk_patt")) {
@@ -1082,7 +1081,7 @@ static int get_php_version(trace_target *target) {
 #endif
 
 static uint64_t phpspy_zend_inline_hash_func(const char *str, size_t len) {
-    /* Adapted from zend_string.h */
+    // Adapted from zend_string.h
     uint64_t hash;
     hash = 5381UL;
 
@@ -1097,12 +1096,12 @@ static uint64_t phpspy_zend_inline_hash_func(const char *str, size_t len) {
         hash = ((hash << 5) + hash) + *str++;
     }
     switch (len) {
-        case 7: hash = ((hash << 5) + hash) + *str++; /* fallthrough... */
-        case 6: hash = ((hash << 5) + hash) + *str++; /* fallthrough... */
-        case 5: hash = ((hash << 5) + hash) + *str++; /* fallthrough... */
-        case 4: hash = ((hash << 5) + hash) + *str++; /* fallthrough... */
-        case 3: hash = ((hash << 5) + hash) + *str++; /* fallthrough... */
-        case 2: hash = ((hash << 5) + hash) + *str++; /* fallthrough... */
+        case 7: hash = ((hash << 5) + hash) + *str++; // fallthrough...
+        case 6: hash = ((hash << 5) + hash) + *str++; // fallthrough...
+        case 5: hash = ((hash << 5) + hash) + *str++; // fallthrough...
+        case 4: hash = ((hash << 5) + hash) + *str++; // fallthrough...
+        case 3: hash = ((hash << 5) + hash) + *str++; // fallthrough...
+        case 2: hash = ((hash << 5) + hash) + *str++; // fallthrough...
         case 1: hash = ((hash << 5) + hash) + *str++; break;
         case 0: break;
     }
@@ -1122,7 +1121,7 @@ void log_perror(const char *s) {
     perror(s);
 }
 
-/* TODO figure out a way to make this cleaner */
+// TODO figure out a way to make this cleaner
 #ifdef USE_ZEND
 #include "phpspy_trace.c"
 #else

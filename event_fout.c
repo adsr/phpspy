@@ -159,7 +159,7 @@ static int event_handler_fout_write(event_handler_fout_udata *udata) {
     int rv;
     size_t total_len;
 
-    total_len = udata->len + 1; /* +1 for trace_delim */
+    total_len = udata->len + 1; // +1 for trace_delim
     if (udata->truncated) total_len += udata->trunc_marker_len;
 
     if (udata->use_mutex) {
@@ -209,19 +209,19 @@ static int event_handler_fout_write_chunked(event_handler_fout_udata *udata) {
     stop = udata->buf + udata->len;
 
     while (chunk_start < stop) {
-        /* calc max_chunk_len */
+        // calc max_chunk_len
         event_handler_fout_fill_trace_id(udata, trace_id, chunk_idx);
         max_chunk_len = (size_t)opt_fout_buffer_size > udata->trace_id_tail_len
             ? (size_t)opt_fout_buffer_size - udata->trace_id_tail_len
             : 0;
 
-        /* find chunk_end */
+        // find chunk_end
         chunk_end = event_handler_fout_find_chunk_end(chunk_start, stop, max_chunk_len);
 
-        /* break if single record exceeds max_chunk_len */
+        // break if single record exceeds max_chunk_len
         if (!chunk_end) break;
 
-        /* set sentinel according to whether this is the last chunk */
+        // set sentinel according to whether this is the last chunk
         sentinel = chunk_end == stop && !udata->truncated ? '!' : '~';
 
         rv |= event_handler_fout_write_chunk(udata, chunk_start, (size_t)(chunk_end - chunk_start), sentinel);
@@ -234,7 +234,7 @@ static int event_handler_fout_write_chunked(event_handler_fout_udata *udata) {
 
     if (!udata->truncated) return rv;
 
-    /* write truncated metadata record */
+    // write truncated metadata record
     event_handler_fout_fill_trace_id(udata, trace_id, chunk_idx);
     rv |= event_handler_fout_write_chunk(udata, udata->trunc_marker, udata->trunc_marker_len, '!');
 
@@ -246,8 +246,8 @@ static int event_handler_fout_write_chunk(event_handler_fout_udata *udata, char 
 
     event_handler_fout_iov_set(&iov[0], body, body_len);
 
-    /* set sentinel in trace_id_tail. see event_handler_fout_fill_trace_id
-       for format. trace_id_tail_len should always be >= 3 */
+    // set sentinel in trace_id_tail. see event_handler_fout_fill_trace_id
+    // for format. trace_id_tail_len should always be >= 3
     assert(udata->trace_id_tail_len >= 3);
     udata->trace_id_tail[udata->trace_id_tail_len - 3] = sentinel;
     event_handler_fout_iov_set(&iov[1], udata->trace_id_tail, udata->trace_id_tail_len);

@@ -12,17 +12,17 @@ int shell_escape(const char *arg, char *buf, size_t buf_size, const char *what) 
     *buf++ = '\'';
 
     while (*arg) {
-        /* logic based on https://stackoverflow.com/a/3669819 */
+        // logic based on https://stackoverflow.com/a/3669819
         if (*arg == '\'') {
             if (buf_end - buf < 4) {
                 rv = 1;
                 goto shell_escape_end;
             }
 
-            *buf++ = '\''; /* close quoting */
-            *buf++ = '\\'; /* escape ... */
-            *buf++ = '\''; /* ... a single quote */
-            *buf++ = '\''; /* reopen quoting */
+            *buf++ = '\''; // close quoting
+            *buf++ = '\\'; // escape ...
+            *buf++ = '\''; // ... a single quote
+            *buf++ = '\''; // reopen quoting
             arg++;
         } else {
             if (buf_end - buf < 1) {
@@ -93,15 +93,15 @@ static int get_php_bin_path(pid_t pid, char *path_root, char *path, int quiet) {
 }
 
 static int get_php_base_addr(pid_t pid, char *path_root, char *path, uint64_t *raddr, int quiet) {
-    /* Note: This may be incomplete. It seems to work on x86_64 and aarch64.
-     *       It may not work if the PHP binary has multiple executable segments
-     *       for some reason. */
+    // Note: This may be incomplete. It seems to work on x86_64 and aarch64.
+    //       It may not work if the PHP binary has multiple executable segments
+    //       for some reason.
     char buf[PHPSPY_STR_SIZE];
     char arg_buf[PHPSPY_STR_SIZE];
     uint64_t start_addr;
     uint64_t virt_addr;
 
-    /* find start addr of executable mapping */
+    // find start addr of executable mapping
     char *cmd_fmt = "awk -vp=%s '$NF==p{if(index($2,\"x\")){print $1;exit}}' /proc/%d/maps";
     if (shell_escape(path, arg_buf, sizeof(arg_buf), "path")) {
         return 1;
@@ -112,7 +112,7 @@ static int get_php_base_addr(pid_t pid, char *path_root, char *path, uint64_t *r
     }
     start_addr = strtoull(buf, NULL, 16);
 
-    /* find vaddr of executable segment */
+    // find vaddr of executable segment
     cmd_fmt = "objdump -p %s | awk -va=0 '$1==\"LOAD\"{a=$5} $5==\"flags\"{if(index($6,\"x\")){print a;exit}}'";
     if (shell_escape(path_root, arg_buf, sizeof(arg_buf), "path_root")) {
         return 1;

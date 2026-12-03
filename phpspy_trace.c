@@ -60,15 +60,13 @@ do_trace_end:
     return rv;
 }
 
-/**
- * Iterate through the callstack and trace each frame with the PHPSPY_TRACE_EVENT_FRAME event.
- *
- * @param context             Trace context
- * @param remote_execute_data Remote execute_data
- * @param depth               Stack depth output
- *
- * @return int Status code
- */
+// Iterate through the callstack and trace each frame with the PHPSPY_TRACE_EVENT_FRAME event.
+//
+// @param context             Trace context
+// @param remote_execute_data Remote execute_data
+// @param depth               Stack depth output
+//
+// @return int Status code
 static int stack_collect(trace_context *context, zend_execute_data *remote) {
     int rv;
     zend_execute_data *next;
@@ -193,13 +191,11 @@ static int trace_stack(trace_context *context, zend_execute_data *remote_execute
     return PHPSPY_OK;
 }
 
-/**
- * Trace request info with the PHPSPY_TRACE_EVENT_REQUEST event.
- *
- * @param context Trace context
- *
- * @return int Status code
- */
+// Trace request info with the PHPSPY_TRACE_EVENT_REQUEST event.
+//
+// @param context Trace context
+//
+// @return int Status code
 static int trace_request_info(trace_context *context) {
     int rv;
     sapi_globals_struct sapi_globals;
@@ -232,17 +228,15 @@ static int trace_request_info(trace_context *context) {
     return PHPSPY_OK;
 }
 
-/**
- * Trace memory usage with the PHPSPY_TRACE_EVENT_MEM event.
- *
- * @param context Trace context
- *
- * @return int Status code
- */
+// Trace memory usage with the PHPSPY_TRACE_EVENT_MEM event.
+//
+// @param context Trace context
+//
+// @return int Status code
 static int trace_memory_info(trace_context *context) {
     #ifdef USE_ZEND
     (void)context;
-    return PHPSPY_ERR; /* zend_alloc_globals is not public */
+    return PHPSPY_ERR; // zend_alloc_globals is not public
     #else
     int rv;
     zend_mm_heap mm_heap;
@@ -265,13 +259,11 @@ static int trace_memory_info(trace_context *context) {
     #endif
 }
 
-/**
- * Trace global variable values with the PHPSPY_TRACE_EVENT_GLOPEEK event.
- *
- * @param context Trace context
- *
- * @return int Status code
- */
+// Trace global variable values with the PHPSPY_TRACE_EVENT_GLOPEEK event.
+//
+// @param context Trace context
+//
+// @return int Status code
 static int trace_globals(trace_context *context) {
     int rv;
     glopeek_entry *gentry, *gentry_tmp;
@@ -280,12 +272,12 @@ static int trace_globals(trace_context *context) {
     Bucket lbucket;
     size_t len;
 
-    /* Find the remote address of executor_globals.symbol_table */
+    // Find the remote address of executor_globals.symbol_table
     symtable = (zend_array *)(context->target.executor_globals_addr + offsetof(zend_executor_globals, symbol_table));
 
     HASH_ITER(hh, glopeek_map, gentry, gentry_tmp) {
 
-        /* Point garray at the zend_array where this global variable resides */
+        // Point garray at the zend_array where this global variable resides
         if (gentry->gloname[0]) {
             try(rv, copy_zarray_bucket(context, symtable, gentry->gloname, &lbucket));
             garray = lbucket.val.value.arr;
@@ -293,7 +285,7 @@ static int trace_globals(trace_context *context) {
             garray = symtable;
         }
 
-        /* Print the element within the array */
+        // Print the element within the array
 
         rv = sprint_zarray_val(context, garray, gentry->varname, context->peek_buf, context->peek_buf_size, &len);
 
@@ -308,18 +300,16 @@ static int trace_globals(trace_context *context) {
     return PHPSPY_OK;
 }
 
-/**
- * Trace local variable values with the PHPSPY_TRACE_EVENT_VARPEEK event.
- *
- * @param context             Trace context
- * @param zop                 Local zend_op
- * @param remote_execute_data Remote execute_data
- * @param op_array            Local zend_op_array
- * @param file                Current filename
- * @param file_len            Current filename length
- *
- * @return int Status code
- */
+// Trace local variable values with the PHPSPY_TRACE_EVENT_VARPEEK event.
+//
+// @param context             Trace context
+// @param zop                 Local zend_op
+// @param remote_execute_data Remote execute_data
+// @param op_array            Local zend_op_array
+// @param file                Current filename
+// @param file_len            Current filename length
+//
+// @return int Status code
 static int trace_locals(trace_context *context, zend_op *zop, zend_execute_data *remote_execute_data, zend_op_array *op_array, char *file, int file_len) {
     int rv, i, num_vars_found, num_vars_peeking;
     char *buf = context->peek_buf;
@@ -344,10 +334,10 @@ static int trace_locals(trace_context *context, zend_op *zop, zend_execute_data 
         HASH_FIND(hh, entry->varmap, buf, buf_len, var);
         if (!var) continue;
         num_vars_found += 1;
-        /* See ZEND_CALL_VAR_NUM macro in php-src. The frame-slot count is
-           version-dependent (PHP 7.0 differs from every later version); see
-           phpspy_frame_slot, defined per-phpv in phpspy_trace_tpl.c and for
-           USE_ZEND in structs/structs.h. */
+        // See ZEND_CALL_VAR_NUM macro in php-src. The frame-slot count is
+        // version-dependent (PHP 7.0 differs from every later version); see
+        // phpspy_frame_slot, defined per-phpv in phpspy_trace_tpl.c and for
+        // USE_ZEND in structs/structs.h.
         try_copy_proc_mem("zval", ((zval*)(remote_execute_data)) + ((int)(phpspy_frame_slot + i)), &zv, sizeof(zv));
         try(rv, sprint_zval(context, &zv, buf, buf_size, &buf_len));
         context->event.varpeek.entry = entry;
@@ -361,10 +351,8 @@ static int trace_locals(trace_context *context, zend_op *zop, zend_execute_data 
     return PHPSPY_OK;
 }
 
-/**
- * If the current frame is PDOStatement::execute, PDO::query, or PDO::exec,
- * emit varpeek events named #pdo_sql (and #pdo_args, when binds are present).
- */
+// If the current frame is PDOStatement::execute, PDO::query, or PDO::exec,
+// emit varpeek events named #pdo_sql (and #pdo_args, when binds are present).
 static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_data, zend_execute_data *local_execute_data, trace_frame *frame) {
     int rv, is_stmt_execute, is_pdo_query_or_exec;
     uint32_t num_args;
@@ -400,7 +388,7 @@ static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_d
     robj = (void*)(uintptr_t)local_execute_data->This.value.lval;
 
     if (is_stmt_execute) {
-        /* PDOStatement::$queryString lives at properties_table[0]. */
+        // PDOStatement::$queryString lives at properties_table[0].
         this_type = local_execute_data->This.u1.v.type;
         if (this_type != PHPSPY_ZVAL_TYPE_OBJECT) return 1;
         if (!robj) return 1;
@@ -418,7 +406,7 @@ static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_d
         }
 
         if (num_args > 0) {
-            /* ->execute(...) */
+            // ->execute(...)
             try_copy_proc_mem("pdo_arg0",
                 ((zval*)remote_execute_data) + 5, &first_arg, sizeof(first_arg));
             if (first_arg.u1.v.type == PHPSPY_ZVAL_TYPE_ARRAY) {
@@ -432,7 +420,7 @@ static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_d
                 }
             }
         } else {
-            /* ->bind... */
+            // ->bind...
             void *rstmt = (void*)((char*)robj - offsetof(pdo_stmt_t, std));
             try_copy_proc_mem("pdo_stmt", rstmt, &lstmt, sizeof(lstmt));
             if (lstmt.bound_params) {
@@ -447,7 +435,7 @@ static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_d
             }
         }
     } else {
-        /* PDO::query / PDO::exec */
+        // PDO::query / PDO::exec
         if (num_args < 1) return 1;
         try_copy_proc_mem("pdo_arg0",
             ((zval*)remote_execute_data) + 5, &first_arg, sizeof(first_arg));
@@ -465,18 +453,14 @@ static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_d
     return 1;
 }
 
-/********************
-    Copy functions
- ********************/
+// Copy functions
 
-/**
- * Copy executor_globals from the remote process to local memory.
- *
- * @param context          Trace context
- * @param executor_globals Local destination executor_globals
- *
- * @return int Status code
- */
+// Copy executor_globals from the remote process to local memory.
+//
+// @param context          Trace context
+// @param executor_globals Local destination executor_globals
+//
+// @return int Status code
 static int copy_executor_globals(trace_context *context, zend_executor_globals *executor_globals) {
     int rv;
     executor_globals->current_execute_data = NULL;
@@ -484,16 +468,14 @@ static int copy_executor_globals(trace_context *context, zend_executor_globals *
     return PHPSPY_OK;
 }
 
-/**
- * Copy an element from a remote zend_array to a Bucket in local memory.
- *
- * @param context Trace context
- * @param rzarray Remote zend_array
- * @param key     Array key of element
- * @param lbucket Local Bucket to write to
- *
- * @return int Status code
- */
+// Copy an element from a remote zend_array to a Bucket in local memory.
+//
+// @param context Trace context
+// @param rzarray Remote zend_array
+// @param key     Array key of element
+// @param lbucket Local Bucket to write to
+//
+// @return int Status code
 static int copy_zarray_bucket(trace_context *context, zend_array *rzarray, const char *key, Bucket *lbucket) {
     int rv;
     zend_array lzarray;
@@ -518,14 +500,14 @@ static int copy_zarray_bucket(trace_context *context, zend_array *rzarray, const
     do {
         if (*hash_bucket == (uint32_t)-1) return PHPSPY_ERR;
 
-        /* Copy the next bucket from array data */
+        // Copy the next bucket from array data
         try_copy_proc_mem("bucket", lzarray.arData + *hash_bucket, lbucket, sizeof(Bucket));
 
         if (lbucket->key == NULL) {
             break;
         }
 
-        /* On hash collision, advance to the next bucket */
+        // On hash collision, advance to the next bucket
         try(rv, sprint_zstring(context, "array_key", lbucket->key, tmp_key, sizeof(tmp_key), &tmp_len));
 
         if (strcmp(key, tmp_key) == 0) {
@@ -538,22 +520,18 @@ static int copy_zarray_bucket(trace_context *context, zend_array *rzarray, const
     return PHPSPY_OK;
 }
 
-/*********************
-    Print functions
- *********************/
+// Print functions
 
-/**
- * Print the value of a remote zend_string to a string buffer.
- *
- * @param context  Trace context
- * @param what     Memory copy message
- * @param rzstring Remote zstring
- * @param buf      String buffer to write to
- * @param buf_size Size of string buffer
- * @param buf_len  Length of written string
- *
- * @return int Status code
- */
+// Print the value of a remote zend_string to a string buffer.
+//
+// @param context  Trace context
+// @param what     Memory copy message
+// @param rzstring Remote zstring
+// @param buf      String buffer to write to
+// @param buf_size Size of string buffer
+// @param buf_len  Length of written string
+//
+// @return int Status code
 static int sprint_zstring(trace_context *context, const char *what, zend_string *rzstring, char *buf, size_t buf_size, size_t *buf_len) {
     int rv;
     zend_string lzstring;
@@ -568,17 +546,15 @@ static int sprint_zstring(trace_context *context, const char *what, zend_string 
     return PHPSPY_OK;
 }
 
-/**
- * Print the value of a local zval to a string buffer. For some types, this entails copying remote value data.
- *
- * @param context  Trace context
- * @param lzval    Local zval
- * @param buf      String buffer to write to
- * @param buf_size Size of string buffer
- * @param buf_len  Length of written string
- *
- * @return int Status code
- */
+// Print the value of a local zval to a string buffer. For some types, this entails copying remote value data.
+//
+// @param context  Trace context
+// @param lzval    Local zval
+// @param buf      String buffer to write to
+// @param buf_size Size of string buffer
+// @param buf_len  Length of written string
+//
+// @return int Status code
 static int sprint_zval(trace_context *context, zval *lzval, char *buf, size_t buf_size, size_t *buf_len) {
     int rv;
     int type;
@@ -599,24 +575,22 @@ static int sprint_zval(trace_context *context, zval *lzval, char *buf, size_t bu
             try(rv, sprint_zarray(context, lzval->value.arr, buf, buf_size, buf_len));
             break;
         default:
-            /* TODO handle other zval types */
-            /* fprintf(context->fout, "value not supported, found type: %d\n", type); */
+            // TODO handle other zval types
+            // fprintf(context->fout, "value not supported, found type: %d\n", type);
             return PHPSPY_ERR;
     }
     return PHPSPY_OK;
 }
 
-/**
- * Print a comma-separated list of zend_array values to a string buffer.
- *
- * @param context  Trace context
- * @param rzarray  Remote zend_array
- * @param buf      String buffer to write to
- * @param buf_size Size of string buffer
- * @param buf_len  Length of written string
- *
- * @return int Status code
- */
+// Print a comma-separated list of zend_array values to a string buffer.
+//
+// @param context  Trace context
+// @param rzarray  Remote zend_array
+// @param buf      String buffer to write to
+// @param buf_size Size of string buffer
+// @param buf_len  Length of written string
+//
+// @return int Status code
 static int sprint_zarray(trace_context *context, zend_array *rzarray, char *buf, size_t buf_size, size_t *buf_len) {
     int rv, i, array_len, is_packed;
     size_t tmp_len;
@@ -674,18 +648,16 @@ static int sprint_zarray_packed(trace_context *context, int idx, zval *lzval, ch
     return PHPSPY_OK;
 }
 
-/**
- * Print a single zend_array value to a string buffer.
- *
- * @param context  Trace context
- * @param rzarray  Remote zend_array
- * @param key      Array key of element to print
- * @param buf      String buffer to write to
- * @param buf_size Size of string buffer
- * @param buf_len  Length of written string
- *
- * @return int Status code
- */
+// Print a single zend_array value to a string buffer.
+//
+// @param context  Trace context
+// @param rzarray  Remote zend_array
+// @param key      Array key of element to print
+// @param buf      String buffer to write to
+// @param buf_size Size of string buffer
+// @param buf_len  Length of written string
+//
+// @return int Status code
 static int sprint_zarray_val(trace_context *context, zend_array *rzarray, const char *key, char *buf, size_t buf_size, size_t *buf_len) {
     int rv;
     Bucket bucket;
@@ -696,17 +668,15 @@ static int sprint_zarray_val(trace_context *context, zend_array *rzarray, const 
     return PHPSPY_OK;
 }
 
-/**
- * Print a zend_array Bucket, with its key, to a string buffer.
- *
- * @param context  Trace context
- * @param lbucket  Local Bucket
- * @param buf      String buffer to write to
- * @param buf_size Size of string buffer
- * @param buf_len  Length of written string
- *
- * @return int Status code
- */
+// Print a zend_array Bucket, with its key, to a string buffer.
+//
+// @param context  Trace context
+// @param lbucket  Local Bucket
+// @param buf      String buffer to write to
+// @param buf_size Size of string buffer
+// @param buf_len  Length of written string
+//
+// @return int Status code
 static int sprint_zarray_bucket(trace_context *context, Bucket *lbucket, char *buf, size_t buf_size, size_t *buf_len) {
     int rv;
     char tmp_key[PHPSPY_STR_SIZE];
@@ -721,7 +691,7 @@ static int sprint_zarray_bucket(trace_context *context, Bucket *lbucket, char *b
     if (lbucket->key != NULL) {
         try(rv, sprint_zstring(context, "array_key", lbucket->key, tmp_key, sizeof(tmp_key), &tmp_len));
 
-        /* TODO Introduce a string class to clean this silliness up */
+        // TODO Introduce a string class to clean this silliness up
         if (buf_size > tmp_len + 1 + 1) {
             snprintf(buf, buf_size, "%s=", tmp_key);
             buf_size -= tmp_len + 1;
@@ -736,12 +706,10 @@ static int sprint_zarray_bucket(trace_context *context, Bucket *lbucket, char *b
     return PHPSPY_OK;
 }
 
-/**
- * Print a pdo_stmt_t->bound_params HashTable as a comma-separated
- * "name=value" list. Buckets store IS_PTR zvals whose value points at a
- * pdo_bound_param_data, not at another zval (because PDO uses
- * zend_hash_*_update_mem to register binds).
- */
+// Print a pdo_stmt_t->bound_params HashTable as a comma-separated
+// "name=value" list. Buckets store IS_PTR zvals whose value points at a
+// pdo_bound_param_data, not at another zval (because PDO uses
+// zend_hash_*_update_mem to register binds).
 static int sprint_pdo_binds(trace_context *context, zend_array *rht, char *buf, size_t buf_size, size_t *buf_len) {
     int rv, i, used, is_packed;
     size_t tmp_len;
