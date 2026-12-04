@@ -158,8 +158,8 @@ struct __attribute__((__packed__)) _pdo_bound_param_data_81 {
 struct __attribute__((__packed__)) _pdo_stmt_t_81 {
     uint8_t                 pad0[56];               /* 0        +56 */
     zend_array_81           *bound_params;          /* 56       +8 */
-    uint8_t                 pad1[248];              /* 64       +248 */
-    zend_object_81          std;                    /* 312      +56 */
+    uint8_t                 pad1[240];              /* 64       +240 */
+    zend_object_81          std;                    /* 304      +56 */
 };
 
 #endif

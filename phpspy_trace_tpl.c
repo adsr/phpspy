@@ -50,6 +50,8 @@
 #define phpspy_frame_slot 5
 #endif
 
+#define phpspy_packed_zvals (phpv >= 82)
+
 #include "phpspy_trace.c"
 
 #undef concat1
@@ -85,6 +87,7 @@
 #undef sprint_pdo_binds
 #undef sprint_pdo_bind
 #undef phpspy_frame_slot
+#undef phpspy_packed_zvals
 #undef copy_executor_globals
 #undef copy_zarray_bucket
 #undef sprint_zstring
