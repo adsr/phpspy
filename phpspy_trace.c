@@ -408,7 +408,8 @@ static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_d
         if (num_args > 0) {
             // ->execute(...)
             try_copy_proc_mem("pdo_arg0",
-                ((zval*)remote_execute_data) + 5, &first_arg, sizeof(first_arg));
+                ((zval*)remote_execute_data) + phpspy_frame_slot,
+                &first_arg, sizeof(first_arg));
             if (first_arg.u1.v.type == PHPSPY_ZVAL_TYPE_ARRAY) {
                 rv = sprint_zarray(context, first_arg.value.arr, buf, buf_size, &buf_len);
                 if (rv == PHPSPY_OK && buf_len > 0) {
@@ -438,7 +439,8 @@ static int trace_pdo(trace_context *context, zend_execute_data *remote_execute_d
         // PDO::query / PDO::exec
         if (num_args < 1) return 1;
         try_copy_proc_mem("pdo_arg0",
-            ((zval*)remote_execute_data) + 5, &first_arg, sizeof(first_arg));
+            ((zval*)remote_execute_data) + phpspy_frame_slot,
+            &first_arg, sizeof(first_arg));
         if (first_arg.u1.v.type == PHPSPY_ZVAL_TYPE_STRING) {
             try(rv, sprint_zstring(context, "pdo_sql",
                 first_arg.value.str, buf, buf_size, &buf_len));
@@ -592,7 +594,7 @@ static int sprint_zval(trace_context *context, zval *lzval, char *buf, size_t bu
 //
 // @return int Status code
 static int sprint_zarray(trace_context *context, zend_array *rzarray, char *buf, size_t buf_size, size_t *buf_len) {
-    int rv, i, array_len, is_packed;
+    int rv, i, array_len, is_packed, is_zvals;
     size_t tmp_len;
     zend_array lzarray;
     Bucket buckets[PHPSPY_MAX_ARRAY_BUCKETS];
@@ -602,8 +604,9 @@ static int sprint_zarray(trace_context *context, zend_array *rzarray, char *buf,
     try_copy_proc_mem("array", rzarray, &lzarray, sizeof(lzarray));
     array_len = PHPSPY_MIN(lzarray.nNumUsed, PHPSPY_MAX_ARRAY_BUCKETS);
     is_packed = (lzarray.flags & PHPSPY_HASH_FLAG_PACKED) != 0;
+    is_zvals = is_packed && phpspy_packed_zvals;
 
-    if (is_packed) {
+    if (is_zvals) {
         try_copy_proc_mem("zvals", lzarray.arData, zvals, sizeof(zval) * array_len);
     } else {
         try_copy_proc_mem("buckets", lzarray.arData, buckets, sizeof(Bucket) * array_len);
@@ -611,7 +614,8 @@ static int sprint_zarray(trace_context *context, zend_array *rzarray, char *buf,
 
     for (i = 0; i < array_len; i++) {
         if (is_packed) {
-            try(rv, sprint_zarray_packed(context, i, &zvals[i], buf, buf_size, &tmp_len));
+            zval *zv = is_zvals ? &zvals[i] : &buckets[i].val;
+            try(rv, sprint_zarray_packed(context, i, zv, buf, buf_size, &tmp_len));
         } else {
             try(rv, sprint_zarray_bucket(context, &buckets[i], buf, buf_size, &tmp_len));
         }
@@ -711,7 +715,7 @@ static int sprint_zarray_bucket(trace_context *context, Bucket *lbucket, char *b
 // pdo_bound_param_data, not at another zval (because PDO uses
 // zend_hash_*_update_mem to register binds).
 static int sprint_pdo_binds(trace_context *context, zend_array *rht, char *buf, size_t buf_size, size_t *buf_len) {
-    int rv, i, used, is_packed;
+    int rv, i, used, is_zvals;
     size_t tmp_len;
     zend_array lht;
     Bucket buckets[PHPSPY_MAX_ARRAY_BUCKETS];
@@ -725,15 +729,16 @@ static int sprint_pdo_binds(trace_context *context, zend_array *rht, char *buf, 
     used = PHPSPY_MIN(lht.nNumUsed, PHPSPY_MAX_ARRAY_BUCKETS);
     if (used <= 0 || !lht.arData) return PHPSPY_OK;
 
-    is_packed = (lht.flags & PHPSPY_HASH_FLAG_PACKED) != 0;
-    if (is_packed) {
+    is_zvals = (lht.flags & PHPSPY_HASH_FLAG_PACKED) != 0
+        && phpspy_packed_zvals;
+    if (is_zvals) {
         try_copy_proc_mem("pdo_binds_zvals", lht.arData, zvals, sizeof(zval) * used);
     } else {
         try_copy_proc_mem("pdo_binds_buckets", lht.arData, buckets, sizeof(Bucket) * used);
     }
 
     for (i = 0; i < used; i++) {
-        zval *zv = is_packed ? &zvals[i] : &buckets[i].val;
+        zval *zv = is_zvals ? &zvals[i] : &buckets[i].val;
         try(rv, sprint_pdo_bind(context, zv, buf, buf_size, &tmp_len));
         if (tmp_len == 0) continue;
         buf += tmp_len;

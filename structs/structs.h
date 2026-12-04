@@ -9,6 +9,7 @@
    // ZEND_CALL_FRAME_SLOT (Zend/zend_compile.h) is already visible here via
    // main/SAPI.h's own includes; no extra #include is needed.
 #  define phpspy_frame_slot ZEND_CALL_FRAME_SLOT
+#  define phpspy_packed_zvals (PHP_VERSION_ID >= 80200)
 #else
 #  if defined(__x86_64__)
 #    include <structs/x86_64/php_structs_70.h>

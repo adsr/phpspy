@@ -8,8 +8,10 @@ on:
 jobs:
   phpspy_test_job:
     strategy:
+      fail-fast: false
       matrix:
         runs_on: [ ubuntu-24.04, ubuntu-24.04-arm ]
+        php: [ '8.2', '8.3', '8.4', '8.5', '8.6' ]
 
     runs-on: ${{ matrix.runs_on }}
 
@@ -22,8 +24,11 @@ jobs:
 
       - name: deps
         run: |
-          sudo apt-get install -y php8.3-cli php8.3-sqlite3 shellcheck
-          echo "php_cmd:=/usr/bin/php8.3" | sudo tee config.mk
+          sudo add-apt-repository -y ppa:ondrej/php
+          sudo apt-get install -y php${{ matrix.php }}-cli \
+                                  php${{ matrix.php }}-sqlite3 \
+                                  shellcheck
+          echo "php_cmd:=/usr/bin/php${{ matrix.php }}" | sudo tee config.mk
 
       - name: build
         run: make
